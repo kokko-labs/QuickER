@@ -218,9 +218,8 @@ internal static class PlanFacts
     /// <param name="typeDecidingColumns">この同期で型が決まる列（<see cref="PostSyncSchema.TypeDecidingColumns"/>）</param>
     /// <param name="capabilities">方言のケーパビリティ</param>
     /// <remarks>
-    /// 真の外部キーは外さない。同じ答えを、外し直し（<see cref="Scheduling.UnreaddableConstraints"/>）・外し直しの警告
-    /// （<see cref="Assessment.AssessmentRules.WarnDetachedForeignKeysAtRisk"/>）・外し直す方言の必ず断られる文
-    /// （<see cref="Assessment.Refusals.FindCertain"/>）が読む。3 つの答えが割れると、外さずに残した外部キーに断られる文を前寄せせず、
+    /// 真の外部キーは外さない。同じ答えを、外し直し（<see cref="Scheduling.UnreaddableConstraints"/>）と、外し直す方言の必ず断られる文
+    /// （<see cref="Assessment.Refusals.FindCertain"/>）が読む。2 つの答えが割れると、外さずに残した外部キーに断られる文を前寄せせず、
     /// その間に外した制約が消えたまま残る。数える組の決まりは <see cref="HasPostSyncTypeMismatch"/> と同じ。
     /// </remarks>
     internal static bool CannotReaddWithPostSyncTypes(
@@ -445,11 +444,10 @@ internal static class PlanFacts
     /// 削除がエラー 1553 になる）。
     /// </para>
     /// <para>
-    /// 判定はここの 1 か所で、一意制約の削除の警告（<see cref="Assessment.AssessmentRules.WarnUniqueConstraintDropsBreakingForeignKeys"/>）・
-    /// 主キーの変更の外し直し（<see cref="DependsOnOldPrimaryKey"/> と、新しい主キーへ付け直す一意制約の枝）が通す。写しが割れると、警告を
-    /// 飛ばした外部キーを外し直しも付け直さない。前寄せ（<see cref="Assessment.Refusals.FindCertain"/>）のキーの削除の判定はこれを通さず、
+    /// 判定はここの 1 か所で、主キーの変更の外し直し（<see cref="DependsOnOldPrimaryKey"/> と、新しい主キーへ付け直す一意制約の枝）が
+    /// 通す。前寄せ（<see cref="Assessment.Refusals.FindCertain"/>）のキーの削除の判定はこれを通さず、
     /// 方言の区分 <see cref="SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop"/> だけで決める（MySQL では、参照する列 (a, b) の外部キーに
-    /// 並びの違う (b, a) の削除は前寄せせず、警告だけが出る）。付け直せるか（候補キーの証明＝<see cref="StaysCandidateKey"/>）は
+    /// 並びの違う (b, a) の削除は前寄せしない）。付け直せるか（候補キーの証明＝<see cref="StaysCandidateKey"/>）は
     /// 別の判定で、列の集合の完全一致のまま（非標準キーへの付け直しは証明しない）。
     /// </para>
     /// </remarks>

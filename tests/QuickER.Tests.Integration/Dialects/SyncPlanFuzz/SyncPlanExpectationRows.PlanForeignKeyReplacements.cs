@@ -827,11 +827,7 @@ internal static partial class SyncPlanExpectationRows
 
         return new(excluded, withdrawn, ["fr_c fk_a (v) -> fr_p(id)", "fr_c fk_b (v) -> fr_p2(id)"])
         {
-            Reasons =
-            [
-                "SelectedItemRequiresUnselectedItem(fr_c): fk_b (PRIMARY KEY)",
-                "UniqueConstraintDropMayBreakForeignKey(fr_p2): fr_c.fk_b",
-            ],
+            Reasons = ["SelectedItemRequiresUnselectedItem(fr_c): fk_b (PRIMARY KEY)"],
             Outcome = "failed: *",
             RollsBack = true,
         };

@@ -515,50 +515,23 @@ internal static partial class DialectDdlRows
             // 行 12
             DialectDdlRow
                 .SyncDiff(
-                    "sync-other-primary-key-change-under-foreign-key-warns-candidate-key",
-                    "外部キーに支えられた主キーの付け替えは、付け直す外部キーの候補キー喪失を警告する（src/QuickER.Provider/CLAUDE.md「候補キーの証明」。期待の行 plan-alter-pk-referenced-column-leaves-pk-warns-candidate-key-loss と同じ警告）",
+                    "sync-other-primary-key-onto-unselected-column-is-named",
+                    "足す列を主キーへ入れる変更だけを選ぶと、列の追加を前提にする主キーの変更を外して名指しする（src/QuickER.Provider/CLAUDE.md「選んでいない変更を前提にする項目」）",
                     P.SyncOther,
                     E.PrimaryKey,
                     F.Note,
                     d =>
-                    {
-                        (List<Entity> Tables, List<Relationship> Links) Build(bool moved)
-                        {
-                            var customer = Table(
-                                "customer",
-                                new Column
-                                {
-                                    Name = "id",
-                                    DataType = IntType[d],
-                                    IsPrimaryKey = !moved,
-                                    IsNullable = false,
-                                },
-                                new Column
-                                {
-                                    Name = "code",
-                                    DataType = IntType[d],
-                                    IsPrimaryKey = moved,
-                                    IsNullable = false,
-                                }
-                            );
-                            var orders = Table(
-                                "orders",
-                                Pk("id", IntType[d]),
-                                Col("customer_id", IntType[d])
-                            );
-                            return (
-                                [customer, orders],
-                                [CvLink(customer, orders, 1, "FK_orders_customer")]
-                            );
-                        }
-
-                        var (liveTables, liveLinks) = Build(false);
-                        var (targetTables, targetLinks) = Build(true);
-                        return CvDiff(
-                            liveTables,
-                            liveLinks,
-                            targetTables,
-                            targetLinks,
+                        CvDiff(
+                            [Table("t", Pk("id", IntType[d]))],
+                            [],
+                            [
+                                Table(
+                                    "t",
+                                    Col("id", IntType[d], nullable: false),
+                                    Pk("code", IntType[d])
+                                ),
+                            ],
+                            [],
                             items =>
                             {
                                 foreach (var item in items)
@@ -566,11 +539,12 @@ internal static partial class DialectDdlRows
                                     item.IsSelected = item.Kind == SchemaDiffKind.AlterPrimaryKey;
                                 }
                             }
-                        );
-                    }
+                        )
                 )
                 .ExpectAll(e =>
-                    e.Contains(O.Warnings, "ForeignKeyRebuildMayLoseCandidateKey orders*")
+                    e.NoException()
+                        .Contains(O.Warnings, "SelectedItemRequiresUnselectedItem t*code*")
+                        .NoLines("pk t *")
                 ),
             // 行 13
             DialectDdlRow

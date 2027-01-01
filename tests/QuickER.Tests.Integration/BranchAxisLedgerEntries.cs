@@ -2434,7 +2434,7 @@ internal static class BranchAxisLedgerEntries
                             "strict-rebuild",
                             "STRICT の表の作り直し",
                             Expect(
-                                "realdb-grid-table-option-strict-rebuild-with-add-datetime-column-is-not-named"
+                                "realdb-grid-table-option-strict-rebuild-with-add-datetime-column-commits"
                             )
                         ),
                         Level(
@@ -2461,7 +2461,7 @@ internal static class BranchAxisLedgerEntries
                             "without-rowid-rebuild",
                             "WITHOUT ROWID の表の作り直し",
                             Expect(
-                                "realdb-grid-table-option-without-rowid-rebuild-with-add-datetime-column-is-not-named"
+                                "realdb-grid-table-option-without-rowid-rebuild-with-add-datetime-column-commits"
                             )
                         ),
                         Level(
@@ -3629,13 +3629,13 @@ internal static class BranchAxisLedgerEntries
         ),
         BoundFixed(
             "pe3",
-            "SQL Server で、live の SET DEFAULT の外部キーの子の列（NULL 許容・DEFAULT なし）を NOT NULL にすると、暗黙の付け直しが Msg 1762 で断られるのに警告が出ない（区切り EL の直し残し＝規則は選んだ外部キーの追加だけを見る・再現は v5-plan-cde-repro.patch）",
+            "SQL Server で、live の SET DEFAULT の外部キーの子の列（NULL 許容・DEFAULT なし）を NOT NULL にすると、暗黙の付け直しが Msg 1762 で断られる（区切り EL の直し残し）。計画は断られる理由を前もって知らせず、同期は巻き戻って何も変えない。断られることは、テストの側の事実（SyncKeyFacts と静的な規則 R13）が、選んだ追加と付け直しの両方の腕で答える",
             new BranchBinding(
                 ShapeTable,
                 [new("TypeChange", "ChildNotNull"), new("ChildOnDelete", "SetDefault")],
                 "pe3-live-set-default-child-not-null",
                 ["sqlserver"],
-                "set-default-readd-warned",
+                "set-default-readd",
                 [
                     new(
                         "mysql",
@@ -3652,59 +3652,36 @@ internal static class BranchAxisLedgerEntries
             "`SyncPlan/ShapeRows`（静的な規則 R13）",
             AxisAnswer.Range(
                 "dialect-declaration",
-                Decl(
-                    "SyncDialectCapabilities.SetDefaultRequiresColumnDefault",
-                    "真の SQL Server だけが付け直しを Msg 1762 で断り（2026-11-26 の実測。列に DEFAULT 制約があれば受ける）、偽の PostgreSQL・SQLite は作る。判定役 R13 は測った事実 SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault を読む"
-                ),
                 Reads(
                     "SyncDialectCapabilities.SupportsSetDefaultAction",
-                    "偽の方言（MySQL・Oracle）は SET DEFAULT を作らないので、この形が出ない（判定役は実効の参照アクションを製品の EffectiveOnDelete で読む）",
+                    "偽の方言（MySQL・Oracle）は SET DEFAULT を作らないので、この形が出ない。SQL Server だけが付け直しを Msg 1762 で断ることは、測った事実 SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault が答え、製品は宣言を持たない（判定役は実効の参照アクションを製品の EffectiveOnDelete で読む）",
                     ShapeRequired("pe3-live-set-default-child-not-null")
                 )
             ),
             AxisAnswer.Cross(
                 "step-origin",
-                In("selected", "implicit-fk", "implicit-pk"),
+                In(
+                    "selected",
+                    "implicit-fk",
+                    "implicit-pk",
+                    "implicit-unique",
+                    "unique-alter-renamed",
+                    "collateral-fk",
+                    "fk-alter-columns",
+                    "fk-alter-action",
+                    "fk-alter-parent"
+                ),
                 [
                     Out(
-                        "unique-alter-renamed",
-                        Accept(
-                            "一意制約の作り直しは外部キーの参照アクションと子の列の NULL 許容を変えず、SET DEFAULT の警告の腕に入らない"
-                        )
-                    ),
-                    Out(
-                        "implicit-unique",
-                        Accept("一意制約の外し直しは外部キーの付け直しの警告の腕を通らない")
-                    ),
-                    Out(
-                        "collateral-fk",
-                        Accept(
-                            "巻き添えの作り直しは CASCADE への変更で、SET DEFAULT の付け直しにならない"
-                        )
-                    ),
-                    Out(
                         "table-rebuild",
-                        Accept(
-                            "再構築の方言（SQLite）は SET DEFAULT の列の既定値を要らない（SetDefaultRequiresColumnDefault が偽）"
-                        )
-                    ),
-                    Out(
-                        "fk-alter-columns",
-                        Accept(
-                            "外部キーの列の違いの作り直しは選んだ外部キーの追加の腕と同じ警告を通る（selected の水準）"
-                        )
-                    ),
-                    Out(
-                        "fk-alter-action",
-                        Accept(
-                            "参照アクションを SET DEFAULT へ変える作り直しは選んだ外部キーの追加の腕と同じ警告を通る（selected の水準）"
-                        )
-                    ),
-                    Out(
-                        "fk-alter-parent",
-                        Accept(
-                            "親の表の付け替えは選んだ外部キーの追加の腕と同じ警告を通る（selected の水準）"
-                        )
+                        AcceptPlan(
+                                "表の作り直しは SQLite だけの文で、SQL Server は外部キーを付け直す文そのものを断る"
+                            )
+                            .ProvedBy(
+                                ExpectRow(
+                                    "plan-set-default-not-null-child-readd-without-default-fails"
+                                )
+                            )
                     ),
                 ]
             ),
@@ -3720,19 +3697,19 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Cross(
                 "key-kind",
-                In("primary-key", "unique"),
+                In("primary-key", "unique", "computed-key"),
                 [
                     Out(
-                        "computed-key",
-                        Accept(
-                            "SET DEFAULT の警告は子の列の NULL 許容と既定値だけを読み、参照先のキーの列が計算列かを読まない（参照先のキーの列は付け直しの文の定義を変えない）"
-                        )
-                    ),
-                    Out(
                         "unnamed-unique-twin",
-                        Accept(
-                            "SET DEFAULT の警告は子の列の NULL 許容と既定値だけを読み、一意制約を読まない"
-                        )
+                        AcceptPlan(
+                                "SET DEFAULT の断りは子の列の NULL 許容と既定値だけで決まり、一意制約の無い表でも断られる"
+                            )
+                            .ProvedBy(
+                                ExpectRow(
+                                    "realdb-fk-set-default-on-not-null-without-default-fails"
+                                ),
+                                ExpectRow("realdb-fk-set-default-on-not-null-with-default-commits")
+                            )
                     ),
                     Out(
                         "no-key",
@@ -3762,7 +3739,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AxisAnswer.Cross(
                 "column-change",
-                In("not-null", "nullability"),
+                In("not-null", "nullability", "drop-column-read-by-generated"),
                 [
                     Out(
                         "type-spelling-only",
@@ -3808,16 +3785,19 @@ internal static class BranchAxisLedgerEntries
                         "drop-column",
                         Accept("子の列の削除は外部キーごと消え、付け直しが起きない")
                     ),
-                    Out(
-                        "drop-column-read-by-generated",
-                        Accept("生成列が読む列の削除は外部キーの付け直しの警告を通らない")
-                    ),
                 ]
             ),
-            AxisAnswer.Irrelevant(
-                "name-scope",
-                "SET DEFAULT の警告は子の列の NULL 許容と既定値を読み、制約の名前を読まない"
-            )
+            AxisAnswer
+                .Irrelevant(
+                    "name-scope",
+                    "SET DEFAULT の断りは子の列の NULL 許容と既定値で決まり、制約の名前に依らない",
+                    SyncPlanWholeScope
+                )
+                .ProvedBy(
+                    ExpectRow("realdb-fk-set-default-on-not-null-without-default-fails"),
+                    ExpectRow("realdb-fk-set-default-on-not-null-with-default-commits"),
+                    ExpectRow("plan-set-default-not-null-child-readd-without-default-fails")
+                )
         ),
         // ---- 4 回目の効果測定の直し残しのうち、形の行に結んだもの（結び済み・修正済み）。
         // 再現パッチは reviews/review-measure4-repro/v2-plan-cde-repro.patch ----
@@ -5756,17 +5736,49 @@ internal static class BranchAxisLedgerEntries
             ["fix-sq"] = DirectionPositionIrrelevant(
                 "rowid の別名の判定は同期後の主キーが宣言の型 INTEGER の単一列かだけを読み、外部キーの向きを読まない。複合の主キーは別名を持たないので、キーの途中の列の形は無い"
             ),
-            ["old-da03e75"] = DirectionPositionIrrelevant(
-                "警告を重ねるかは警告の種別と値で決め、外部キーの向きとキーの中の列の位置を読まない"
-            ),
             ["pb1"] = DirectionPositionIrrelevant(
                 "主キーが置き換える一意制約の判定は一意制約と新しい主キーの列の並びの全体を比べ、外部キーの向きとキーの中の列の位置で分岐しない"
             ),
+            ["dn4-key-facts"] = AxisAnswer.Cross(
+                "direction-position",
+                In("parent-side", "child-side"),
+                [
+                    .. OutEach(
+                        AcceptPlan(
+                                "キーと外部キーは列の集合で比べ、キーの中の列の位置を読まない（先頭の列だけを使う MySQL の主キーは項目 dn4-primary-key-held が答える）"
+                            )
+                            .ProvedBy(
+                                ExpectRow("realdb-key-in-use-composite"),
+                                ExpectRow(
+                                    "realdb-mysql-held-primary-key-leading-column-of-composite-key"
+                                )
+                            ),
+                        "key-head",
+                        "key-middle"
+                    ),
+                ]
+            ),
+            ["dn4-primary-key-held"] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith("parent-side", Expect("realdb-mysql-held-primary-key-no-index")),
+                    InWith("child-side", Expect("realdb-mysql-held-primary-key-child-end")),
+                    InWith(
+                        "key-head",
+                        Expect("realdb-mysql-held-primary-key-leading-column-of-composite-key")
+                    ),
+                    InWith(
+                        "key-middle",
+                        Expect(
+                            "realdb-mysql-held-primary-key-composite-key-and-index-on-second-column"
+                        ),
+                        Expect("realdb-mysql-held-primary-key-index-behind-another-column")
+                    ),
+                ],
+                []
+            ),
             ["pd1"] = DirectionPositionIrrelevant(
                 "列の組の集合のキーは列の組を並べ替えて組むので、どちらの端の列を変えたかとキーの中の列の位置を読まない"
-            ),
-            ["pe4"] = DirectionPositionIrrelevant(
-                "警告の Detail は子の表と外部キーの名前で組み、外部キーの向きとキーの中の列の位置を読まない"
             ),
             ["nt1-computed-type-pk-nullability"] = DirectionPositionIrrelevant(
                 "計算列の型の変更の項目は列が主キーに入るかと DB の NULL 許容だけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
@@ -5851,15 +5863,46 @@ internal static class BranchAxisLedgerEntries
             ["m4-pc1"] = DirectionPositionIrrelevant(
                 "ビュー・トリガー・索引の判定は作り直す表の集合と取込の判定器だけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
             ),
-            ["m4-pe5"] = DirectionPositionIrrelevant(
-                "警告を重ねるかは警告の種別と値の組で決め、外部キーの向きとキーの中の列の位置を読まない"
-            ),
         };
 
     /// <summary>同期の計画の領域の軸 loss-form（消える形）の答え</summary>
     private static IReadOnlyDictionary<string, AxisAnswer> LossFormAnswers =>
         new Dictionary<string, AxisAnswer>(StringComparer.Ordinal)
         {
+            ["dn4-key-facts"] = AxisAnswer
+                .Irrelevant(
+                    "loss-form",
+                    "受け皿は断られた文の理由だけを答え、消えたまま残る制約は流す前の知らせ（項目 fix-g1a）と止まった後の一覧が受ける",
+                    SyncPlanWholeScope
+                )
+                .ProvedBy(ExpectRow("realdb-key-in-use-composite")),
+            ["dn4-primary-key-held"] = AxisAnswer.Cross(
+                "loss-form",
+                [
+                    InWith(
+                        "hidden-object",
+                        Expect("realdb-mysql-held-primary-key-plain-index"),
+                        Expect("realdb-mysql-held-primary-key-expression-index")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        AcceptPlan(
+                                "名指しは主キーを外す文の相手の外部キーと索引だけを読み、制約の名前・2 本目の DDL・型の綴り・新しく作る表を読まない"
+                            )
+                            .ProvedBy(
+                                ExpectRow("realdb-mysql-held-primary-key-no-index"),
+                                ExpectRow(
+                                    "realdb-mysql-held-primary-key-composite-key-and-index-on-second-column"
+                                )
+                            ),
+                        "renamed-constraint",
+                        "hidden-statement",
+                        "type-spelling",
+                        "created-table"
+                    ),
+                ]
+            ),
             [RefusedStatementItem] = AxisAnswer.Cross(
                 "loss-form",
                 In("hidden-object", "renamed-constraint", "type-spelling", "created-table"),
@@ -12926,9 +12969,17 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "set-default",
-                            Accept(
-                                "SET DEFAULT の警告は同期後の NULL 許容の枝で、項目 pe3 が答える"
-                            )
+                            AcceptPlan(
+                                    "SET DEFAULT の断りは同期後の NULL 許容の枝で、項目 pe3 が答える"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-fk-set-default-on-not-null-without-default-fails"
+                                    ),
+                                    ExpectRow(
+                                        "realdb-fk-set-default-on-not-null-with-default-commits"
+                                    )
+                                )
                         ),
                     ]
                 ),
@@ -13155,125 +13206,6 @@ internal static class BranchAxisLedgerEntries
                     ]
                 ),
                 AxisAnswer.Irrelevant("name-scope", "ガードは制約の名前を読まない")
-            ),
-            AnswerOnly(
-                "old-da03e75",
-                "da03e75e の、同じ外部キーを支えうる一意制約を 2 つ以上外すとき UniqueConstraintDropMayBreakForeignKey を同じ値で重ねない枝を答える。同じ警告の Detail の形（区切り c が子の表.外部キー名にした枝・漏れ 4PE5 は review-measure4）は答えない",
-                SyncPlan,
-                Dialects,
-                [],
-                AxisAnswer.Range(
-                    "dialect-declaration",
-                    Decl(
-                        "SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex",
-                        "真の MySQL は外部キーの先頭の列を並べるキーも支えうるとみなし、偽の方言は同じ列の集合のキーだけを支えうるとみなす"
-                    )
-                ),
-                AxisAnswer.Cross(
-                    "step-origin",
-                    In("selected", "implicit-unique"),
-                    [
-                        Out(
-                            "unique-alter-renamed",
-                            Accept(
-                                "警告を同じ値で重ねない枝は外部キーの身元ごとに 1 件を返す形で、どの削除の文が支えを外したか（名前の変わる作り直しか）を読まない"
-                            )
-                        ),
-                        .. OutEach(
-                            Accept("警告は一意制約の削除だけから作る"),
-                            "implicit-fk",
-                            "implicit-pk",
-                            "collateral-fk",
-                            "fk-alter-columns",
-                            "fk-alter-action",
-                            "fk-alter-parent"
-                        ),
-                        Out(
-                            "table-rebuild",
-                            Accept(
-                                "再構築の候補キーの喪失は別の規則（ForeignKeysLosingCandidateKeyByTableRebuild）"
-                            )
-                        ),
-                    ]
-                ),
-                AxisAnswer.Irrelevant("data", "警告の重ね方は行を読まない"),
-                AxisAnswer.Irrelevant(
-                    "referential-action",
-                    "警告の重ね方は参照アクションを読まない"
-                ),
-                AxisAnswer.Cross(
-                    "key-kind",
-                    In("unique", "composite"),
-                    [
-                        Out(
-                            "computed-key",
-                            Accept(
-                                "警告を同じ値で重ねないかは警告の値（表と Detail）だけで決まり、キーの列が計算列かを読まない"
-                            )
-                        ),
-                        Out(
-                            "unnamed-unique-twin",
-                            Accept("警告の重ね方は警告の値で重ね、外す一意制約の身元を読まない")
-                        ),
-                        Out("primary-key", Accept("主キーの削除の警告は別の種別")),
-                        Out("no-key", Accept("外部キーを支えるキーが無い形は警告を作らない")),
-                        .. OutEach(
-                            Accept("一意制約の削除の警告は主キーの宣言の形を読まない"),
-                            "rowid-alias",
-                            "desc-key",
-                            "without-rowid"
-                        ),
-                    ]
-                ),
-                AxisAnswer.Cross(
-                    "column-change",
-                    In("drop-column"),
-                    [
-                        Out(
-                            "type-spelling-only",
-                            Accept("綴りだけの変更は一意制約の削除を起こさない")
-                        ),
-                        .. OutEach(
-                            Accept("警告は一意制約の削除の原因（列ごと消えるか）だけを読む"),
-                            "type-kind",
-                            "integer-width",
-                            "string-length",
-                            "fixed-variable-swap",
-                            "precision-scale",
-                            "nullability",
-                            "not-null",
-                            "drop-column-read-by-generated"
-                        ),
-                    ]
-                ),
-                AxisAnswer.Cross(
-                    "name-scope",
-                    [
-                        .. In("same-table", "other-table", "dialect-scope"),
-                        // 4PE5 の期待の行（5 方言）：子の表 pe5_a.pe5_b（別のスキーマ）の名前つきの外部キー pe5_c と、子の表 pe5_a の外部キー
-                        // pe5_b.pe5_c（ドットを含む名前）の警告が、同じ Detail でも外部キーごとに 1 件ずつ出る（規則が外部キー 1 本につき 1 件を返し、
-                        // 値で重ねない）
-                        InWith(
-                            "delimited-name",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                        InWith(
-                            "other-schema",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                        InWith(
-                            "other-schema-named-constraint",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                    ],
-                    []
-                )
             ),
         ];
 
@@ -15945,7 +15877,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. OutEach(
                             Accept(
-                                    "位置の判定は写しで型 ANY の列を足して試すので、表のオプションで写しの文が断られない（写しの文が断られる腕は項目 m5-xs1 の水準が照らす）。STRICT の表へ断られる型の列を足す同期の文は、規則の表で後ろの規則が外して名指しする（項目 m6-xsb6）ので、位置の規則の答えは表のオプションで変わらない"
+                                    "位置の判定は写しで型 ANY の列を足して試すので、表のオプションで写しの文が断られない（写しの文が断られる腕は項目 m5-xs1 の水準が照らす）。STRICT の表へ断られる型の列を足す同期の文は、計画が外さずに流して実行器が巻き戻す（項目 m6-xsb6）ので、位置の規則の答えは表のオプションで変わらない"
                                 )
                                 .Within(SqliteWholeScope),
                             "strict",
@@ -16063,14 +15995,14 @@ internal static class BranchAxisLedgerEntries
             ),
             SqliteAnswerOnly(
                 "m6-xsb6",
-                "6 回目の効果測定の 6XSB6：STRICT の表は列の宣言の型が INT・INTEGER・REAL・TEXT・BLOB・ANY でない列の ALTER TABLE … ADD COLUMN を断るのに、計画は図の型の表記のまま列の追加を流し、同期全体が巻き戻った（DATETIME・NVARCHAR(50)・DECIMAL(10,2)・INT(10) など）。取込が STRICT の表を事実（ITableColumnTypeRestriction）として持ち帰り、計画の除外の周の規則 ExcludeAddColumnsRefusedByTableTypes が、作り直さない表への断られる型の列の追加を外して AddColumnTypeRefusedByTable で名指しする（作り直しは STRICT を落として表を作るので外さない）",
+                "6 回目の効果測定の 6XSB6：STRICT の表は列の宣言の型が INT・INTEGER・REAL・TEXT・BLOB・ANY でない列の ALTER TABLE … ADD COLUMN を断るのに、計画は図の型の表記のまま列の追加を流し、同期全体が巻き戻った（DATETIME・NVARCHAR(50)・DECIMAL(10,2)・INT(10) など）。図は表のオプションを持たないので、計画は列の追加を外さずに流す。断られた同期は巻き戻って何も変えず、SQLite のエラーの文が表・列・型を言う。作り直す表は STRICT が落ちるので通る",
                 AxisAnswer.Cross(
                     "object-kind",
                     In("table"),
                     [
                         .. OutEach(
                             Accept(
-                                    "規則は表の STRICT の事実と、選んだ列の追加の項目の図の型の表記だけを読み、ビュー・トリガー・索引・生成列・UPSERT の的を読まない（依存の物が列の追加で壊れる腕は依存の物の規則の項目 m5-xs1・m5-pc1）"
+                                    "断られるかは表の STRICT と足す列の型の表記だけで決まり、ビュー・トリガー・索引・生成列・UPSERT の的に依らない（依存の物が列の追加で壊れる腕は依存の物の規則の項目 m5-xs1・m5-pc1）"
                                 )
                                 .Within(SqliteWholeScope),
                             "view",
@@ -16085,7 +16017,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "copyability",
-                    "規則は計画の段の写しの DB を使わず、取込が PRAGMA table_list の strict の列から持ち帰る事実だけを読む。原文で写せない表（DB の外の照合順序・関数）も PRAGMA table_list は STRICT を返すので、同じ事実になる",
+                    "断るのは利用者の DB の ALTER TABLE … ADD COLUMN で、計画の段の写しの DB に依らない。原文で写せない表（DB の外の照合順序・関数）でも、断られるかは STRICT と型の表記で決まる",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16095,28 +16027,26 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "padded",
                             Accept(
-                                    "前後に空白のある表名の表は DDL・同期の入口が断り、計画の規則へ届かない。前後に空白のある型の表記も同じ入口（SqlTypeText）が断るので、判定は空白を除かない"
+                                    "前後に空白のある表名の表は DDL・同期の入口が断り、DB へ届かない。前後に空白のある型の表記も同じ入口（SqlTypeText）が断る"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
                         Out(
                             "case-twin",
-                            Accept(
-                                    "規則は足す列の名前を比べず、列の追加の項目の型の表記だけを判定に使う（大文字小文字だけ違う双子の列は判定に効かない）"
-                                )
+                            Accept("断られるかは足す列の型の表記で決まり、列の名前の双子に依らない")
                                 .Within(SqliteWholeScope)
                         ),
                         Out(
                             "non-ascii",
                             Accept(
-                                    "事実の表名は DB の綴りで、項目の表名は取り込んだ図の同じ綴りなので、ASCII の外の表名も SchemaNames の規則で同じ表に当たる（比べ方に食い違う相手が無い）"
+                                    "断られるかは表の STRICT と型の表記で決まり、表名の文字に依らない"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
                         Out(
                             "non-ascii-case-twin-object-name",
                             Accept(
-                                    "取込は名前の衝突で捨てた双子の表を事実に入れない（SqliteSchemaImporter が取り込んだ表だけを STRICT の表に積む）ので、捨てた双子の STRICT が取り込んだ表の列の追加を外さない"
+                                    "文は取り込んだ表の綴りで書き、捨てた双子の表の STRICT は取り込んだ表の列の追加に効かない"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
@@ -16124,7 +16054,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "reference-form",
-                    "規則は依存の物を読まず、依存の物が列を名前で読むか位置で読み書きするかで分岐しない。位置で読み書きする物のある表の列の追加は、規則の表で前の位置の規則が先に外す",
+                    "断られるかは依存の物に依らない。位置で読み書きする物のある表の列の追加は、位置の規則が先に外す",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16133,7 +16063,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. OutEach(
                             Accept(
-                                    "列の削除・型の変更・列順と名前の変更は表を作り直し、作り直しは STRICT を落として新しい表を作る（TableRebuildDropsColumnAttribute が告げる）ので、規則は作り直す表の列の追加を外さない（行 realdb-grid-table-option-strict-rebuild-with-add-datetime-column-is-not-named）"
+                                    "列の削除・型の変更・列順と名前の変更は表を作り直し、作り直しは STRICT を落として新しい表を作る（TableRebuildDropsColumnAttribute が告げる）ので、列の追加も通る（行 realdb-grid-table-option-strict-rebuild-with-add-datetime-column-commits）"
                                 )
                                 .Within(SqliteWholeScope),
                             "drop-read-column",
@@ -16153,7 +16083,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "compensating-across-tables",
                             Accept(
-                                    "規則は表ごとに列の追加の項目を判定し、ほかの表の変更を読まない。表をまたぐ打ち消しの列の追加の側は水準 add-column と同じ腕を通る"
+                                    "断られるかは足す表の STRICT だけで決まり、ほかの表の変更に依らない。表をまたぐ打ち消しの列の追加の側は水準 add-column と同じ腕を通る"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
@@ -16166,7 +16096,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "made-by-same-sync",
                             Accept(
-                                    "同じ同期で作る表は図から作り、DDL は STRICT を書かないので型を限らない（取込の事実にも無い）"
+                                    "同じ同期で作る表は図から作り、DDL は STRICT を書かないので型を限らない"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
@@ -16181,17 +16111,17 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "trailing-statement",
-                    "規則は DB の定義の原文を読まず、PRAGMA table_list の strict の列から持ち帰る事実だけを読む。原文が 1 つの CREATE 文でない表も、PRAGMA が STRICT を返せば同じ事実になる",
+                    "断るのは SQLite の ALTER TABLE で、製品は DB の定義の原文から STRICT を読まない",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Irrelevant(
                     "key-collation",
-                    "規則は UPSERT の的のキーを読まず、足す列の型の表記と表の STRICT の事実だけで決まる",
+                    "断られるかは足す列の型の表記と表の STRICT だけで決まり、UPSERT の的のキーに依らない",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Irrelevant(
                     "import-discard",
-                    "規則は取込警告を読まない。取込が物を捨てた表は作り直しを守る規則が作り直しの項目を外すが、列の追加は作り直さずに流れるので、STRICT の表なら同じく規則が判定する",
+                    "取込が物を捨てた表でも、列の追加は作り直さずに流れるので、STRICT の表なら同じく断られる",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16199,16 +16129,16 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith(
                             "none",
-                            Expect("realdb-grid-table-option-none-add-datetime-column-is-not-named")
+                            Expect("realdb-grid-table-option-none-add-datetime-column-commits")
                         ),
                         InWith(
                             "strict",
-                            Expect("realdb-grid-table-option-strict-add-datetime-column-is-named")
+                            Expect("realdb-grid-table-option-strict-add-datetime-column-rolls-back")
                         ),
                         InWith(
                             "without-rowid",
                             Expect(
-                                "realdb-grid-table-option-without-rowid-add-datetime-column-is-not-named"
+                                "realdb-grid-table-option-without-rowid-add-datetime-column-commits"
                             )
                         ),
                     ],
@@ -16216,7 +16146,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "existing-problem",
-                    "規則は行のデータ・外部キーの違反・ビューとトリガーの状態を読まず、取込の STRICT の事実と足す列の型の表記だけで決まる",
+                    "断られるかは表の STRICT と足す列の型の表記だけで決まり、行のデータ・外部キーの違反・ビューとトリガーの状態に依らない",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16225,13 +16155,13 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "strict-add-column",
                             Expect(
-                                "realdb-grid-table-option-strict-add-int-with-argument-column-is-named"
+                                "realdb-grid-table-option-strict-add-int-with-argument-column-rolls-back"
                             )
                         ),
                         InWith(
                             "without-rowid-add-column",
                             Expect(
-                                "realdb-grid-table-option-without-rowid-add-int-with-argument-column-is-not-named"
+                                "realdb-grid-table-option-without-rowid-add-int-with-argument-column-commits"
                             )
                         ),
                         .. In("strict-rebuild", "without-rowid-rebuild"),
@@ -16239,7 +16169,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. OutEach(
                             Accept(
-                                    "依存の物の判定は写しの DB で型 ANY の列を足して試すので足す列の型を見ず、規則の表で前の依存の物の規則が外した列の追加はこの規則に届かない"
+                                    "依存の物の判定は写しの DB で型 ANY の列を足して試すので足す列の型を見ず、依存の物の規則が外した列の追加は DB へ届かない"
                                 )
                                 .Within(SqliteWholeScope),
                             "strict-dependents",
@@ -16399,20 +16329,20 @@ internal static class BranchAxisLedgerEntries
             ),
             SqliteAnswerOnly(
                 "g2-fk-uncheckable-parent-key",
-                "区切り G2：SQLite の同期の実行器は同期の前に外部キーを検査できた子の表を同期の後も検査するので、同期がそうした子の表へ、親のキー（主キー・一意制約・一意の索引）が DB の外の照合順序を使う外部キーを足すと、後の検査が断られて名指しなしに同期全体が巻き戻った。取込が親のキーを事実（UncheckableParentKeys）として持ち帰り、計画の規則（ExcludeForeignKeysToUncheckableParentKeys・除外の周の単調な並び）がその外部キーの追加・作り直しを外して ForeignKeyToUncheckableParentKey で名指しする（足す表の外部キーは表の追加を外す。前から検査が断られる子の表は外さない。親の表を作り直す形も外す＝作らない形の Pending）",
+                "区切り G2：SQLite の同期の実行器は同期の前に外部キーを検査できた子の表を同期の後も検査するので、同期がそうした子の表へ、親のキー（主キー・一意制約・一意の索引）が DB の外の照合順序を使う外部キーを足すと、後の検査が断られて同期全体が巻き戻る。計画は外さずに流し、実行器が、検査できない子の表と SQLite の文を並べた 1 つの文で断って巻き戻す（前から検査が断られる子の表は比べない。親の表を作り直す形は、作り直しが列の COLLATE を落とすのでコミットする）",
                 AxisAnswer.Cross(
                     "object-kind",
                     [
                         InWith(
                             "table",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-rolls-back"
                             )
                         ),
                         InWith(
                             "index",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-rolls-back"
                             ),
                             Expect(
                                 "realdb-fk-to-external-collation-parent-unique-index-and-external-index-added-table-with-fk-commits"
@@ -16423,20 +16353,20 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "expression-index",
                             Accept(
-                                    "式の列を持つ一意の索引は外部キーの親のキーにならないので、取込が事実にしない（SqliteImportFidelityIntegrationTests の行 expression-unique-index）"
+                                    "式の列を持つ一意の索引は外部キーの親のキーにならず、キーが使えるかの判定（SqliteForeignKeyTargets）が数えない"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
                         Out(
                             "partial-index",
                             Accept(
-                                    "部分の一意の索引は外部キーの親のキーにならないので、取込が事実にしない（SqliteImportFidelityIntegrationTests の行 partial-unique-index）"
+                                    "部分の一意の索引は外部キーの親のキーにならず、キーが使えるかの判定（SqliteForeignKeyTargets）が数えない"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
                         .. OutEach(
                             Accept(
-                                    "規則は外部キーの項目と親のキーの事実だけを読み、ビュー・トリガー・生成列・UPSERT の的を読まない"
+                                    "検査が断られるかは子の表の外部キーと親のキーだけで決まり、ビュー・トリガー・生成列・UPSERT の的に依らない"
                                 )
                                 .Within(SqliteWholeScope),
                             "view",
@@ -16458,21 +16388,19 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "column-collation",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-inline-unique-existing-child-add-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-inline-unique-existing-child-add-fk-rolls-back"
                             )
                         ),
                         InWith(
                             "index-collation",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-index-collate-added-table-with-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-index-collate-added-table-with-fk-rolls-back"
                             )
                         ),
                     ],
                     [
                         .. OutEach(
-                            Accept(
-                                    "DB の外の関数は親のキーの照合順序を決めず、取込の事実はキーの列の照合順序だけを見る"
-                                )
+                            Accept("DB の外の関数は親のキーの照合順序を決めない")
                                 .Within(SqliteWholeScope),
                             "check-function",
                             "stored-generated-function"
@@ -16492,7 +16420,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                         .. OutEach(
                             Accept(
-                                    "事実は取り込んだ表の名前で持ち、規則は SchemaNames の規則で表と列の集合を比べる。取込が捨てた双子の表は事実に入らず、捨てた双子の列の索引の事実は残した列のキーと同じとみなして外す（保守側（除外））"
+                                    "断るのは SQLite 自身の検査（PRAGMA foreign_key_check）で、製品は親のキーを名前で引かない。断られた子の表は SQLite の名前の比べ方（SqliteIdentifier.NameComparer）で同期の前後を比べ、その比べ方は項目 m5-xsb3 の双子の水準が照らす"
                                 )
                                 .Within(SqliteWholeScope),
                             "case-twin",
@@ -16503,7 +16431,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "reference-form",
-                    "規則は依存の物を読まず、依存の物が列を名前で読むか位置で読み書きするかで分岐しない",
+                    "外部キーの検査は依存の物を読まない",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16512,20 +16440,20 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "add-column",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-rolls-back"
                             )
                         ),
                         InWith(
                             "type-change-other-column",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-commits"
                             )
                         ),
                     ],
                     [
                         .. OutEach(
                             Accept(
-                                    "規則は外部キーの追加・作り直しの項目と親のキーの事実だけを読み、同じ同期のほかの変更の種類で分岐しない（列の追加と親の表の作り直しの水準が照らす）"
+                                    "検査は同期の後の DB だけを見て、ほかの変更の種類で分岐しない（列の追加と親の表の作り直しの水準が照らす）"
                                 )
                                 .Within(SqliteWholeScope),
                             "drop-read-column",
@@ -16544,16 +16472,16 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "existing-before-sync",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-rolls-back"
                             )
                         ),
                         InWith(
                             "made-by-same-sync",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-added-table-with-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-added-table-with-fk-rolls-back"
                             ),
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-added-table-dependents-are-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-added-table-with-dependents-rolls-back"
                             )
                         ),
                     ],
@@ -16569,7 +16497,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "trailing-statement",
-                    "取込の事実は PRAGMA（index_list・index_xinfo・collation_list）だけから作り、DB の定義の原文を流さない",
+                    "検査は PRAGMA foreign_key_check だけで行い、DB の定義の原文を読まない",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16578,7 +16506,7 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "primary-key",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-rolls-back"
                             ),
                             Expect(
                                 "realdb-fk-to-external-collation-parent-pk-and-external-index-added-table-with-fk-commits"
@@ -16590,16 +16518,16 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "unique",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-inline-unique-added-table-with-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-inline-unique-added-table-with-fk-rolls-back"
                             ),
                             Expect(
-                                "realdb-fk-to-external-collation-parent-nocase-only-unique-added-table-with-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-nocase-only-unique-added-table-with-fk-rolls-back"
                             )
                         ),
                         InWith(
                             "unique-index",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-rolls-back"
                             )
                         ),
                     ],
@@ -16607,7 +16535,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "partial-unique-index",
                             Accept(
-                                    "部分の一意の索引は外部キーの親のキーにならないので、取込が事実にしない（SqliteImportFidelityIntegrationTests の行 partial-unique-index）"
+                                    "部分の一意の索引は外部キーの親のキーにならず、キーが使えるかの判定（SqliteForeignKeyTargets）が数えない"
                                 )
                                 .Within(SqliteWholeScope)
                         ),
@@ -16623,7 +16551,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "import-discard",
-                    "事実は取り込んだ表の一意の索引だけから作り、取込警告を読まない。取込が捨てた表は図に無く、外部キーの親にならない",
+                    "検査は DB の表の全部を見て、取込警告を読まない",
                     SqliteWholeScope
                 ),
                 AxisAnswer.Cross(
@@ -16658,7 +16586,7 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "none",
                             Expect(
-                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                                "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-rolls-back"
                             )
                         ),
                         InWith(
@@ -16671,7 +16599,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. OutEach(
                             Accept(
-                                    "規則は親のキーの照合順序の事実と子の表の DB の外部キーだけを読み、行の違反・一意でない親・ビュー・トリガーの状態を読まない（そうした問題の実行器の扱いは項目 m5-xsb3）"
+                                    "この項目の断りは親のキーの照合順序だけで起き、行の違反・一意でない親・ビュー・トリガーの状態に依らない（そうした問題の実行器の扱いは項目 m5-xsb3）"
                                 )
                                 .Within(SqliteWholeScope),
                             "fk-violation",
@@ -16683,7 +16611,7 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Irrelevant(
                     "table-option-statement",
-                    "事実と規則は表のオプションとその文を読まない",
+                    "外部キーの検査は表のオプションとその文で分岐しない",
                     SqliteWholeScope
                 )
             ),
@@ -17393,8 +17321,6 @@ internal static class BranchAxisLedgerEntries
                             Expect(
                                 "uq-order-new-table-unique-reordered-from-pk-counts-for-name-collision"
                             ),
-                            // 外部キーを支えうるキーは列集合のまま（並びで比べると、並び違いの一意制約の削除の名指しが消える）
-                            Expect("uq-order-drop-of-reordered-unique-under-fk-warns"),
                             // 同期計画の生成器の一意制約の列の並びの水準（網で 5 方言・静的な規則 W4 と組む）
                             Fuzz("unique-reorder-unnamed"),
                             Fuzz("reordered-unique-twin-add"),
@@ -17606,128 +17532,106 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
             AnswerOnly(
-                "pe4",
-                "一意制約の削除が別の子の表の同じ名前の外部キー 2 本を壊しうるとき、警告の Detail が外部キーの名前だけで 1 件に畳まれた（review-measure3 v5）",
+                "dn4-key-facts",
+                "計画は、外部キーの参照先にキーが無い・外すキーを外部キーが使う・SET DEFAULT の子の列に既定値が無いために断られる変更を、理由を前もって知らせずに流す。断られた文が選んだ変更そのものの食い違いかは、テストの側の事実（SyncKeyFacts）が計画の警告と名指しを読まずに答え、計画の誤りの断りを受けない",
                 SyncPlan,
-                [DialectNamesPostgreSql, DialectNamesSqlite],
-                [
-                    new(
-                        "sqlserver",
-                        Accept(
-                            "外部キーの名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない"
-                        ),
-                        "SyncDialectCapabilities.ConstraintNameScope"
-                    ),
-                    new(
-                        "mysql",
-                        Accept(
-                            "外部キーの名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない"
-                        ),
-                        "SyncDialectCapabilities.ConstraintNameScope"
-                    ),
-                    new(
-                        "oracle",
-                        Accept(
-                            "制約の名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない"
-                        ),
-                        "SyncDialectCapabilities.ConstraintNameScope"
-                    ),
-                ],
+                Dialects,
+                [],
                 AxisAnswer.Range(
                     "dialect-declaration",
-                    Decl(
-                        "SyncDialectCapabilities.ConstraintNameScope",
-                        "外部キーの名前が表の中の範囲の方言（PostgreSQL・SQLite）だけが別の表に同じ名前の外部キーを持ち、警告を子の表ごとに分ける。判定役の R4 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.cs の CheckName）で判定する"
+                    Reads(
+                        "SyncDialectCapabilities.TransactionalDdl",
+                        "偽の方言（MySQL・Oracle）は止まった後に読み直した DB で、真の方言は同期の前の DB へ計画の文を当てた見立てで判定する（どちらの断りも行 realdb-key-in-use-composite が実 DB で照らす）",
+                        ExpectRow("realdb-key-in-use-composite")
                     )
                 ),
                 AxisAnswer.Cross(
                     "step-origin",
-                    In("selected"),
                     [
-                        Out(
-                            "unique-alter-renamed",
-                            Accept(
-                                "警告の Detail の形は外部キーの身元だけで決まり、どの削除の文が支えを外したか（名前の変わる作り直しか）を読まない"
-                            )
+                        InWith(
+                            "selected",
+                            Expect("realdb-key-in-use-composite"),
+                            Expect("realdb-key-in-use-self-reference")
                         ),
-                        Out(
-                            "implicit-fk",
-                            Accept(
-                                "警告は選んだ一意制約の削除が壊しうる外部キーを名指しし、暗黙の付け直しの名指しと別の規則"
-                            )
-                        ),
-                        Out(
+                        InWith(
                             "implicit-pk",
-                            Accept(
-                                "主キーの変更の外し直しは外部キーを付け直し、一意制約の削除の警告を出さない"
+                            Expect(
+                                "plan-candidate-key-readded-after-key-widened-goes-last-where-ddl-commits"
                             )
                         ),
-                        Out(
+                        .. In(
+                            "implicit-fk",
                             "implicit-unique",
-                            Accept(
-                                "暗黙の一意制約の外し直しは付け直すので、壊しうる外部キーの警告を出さない"
-                            )
-                        ),
-                        Out(
+                            "unique-alter-renamed",
                             "collateral-fk",
-                            Accept("巻き添えの外部キーの作り直しは一意制約の削除の警告の相手でない")
-                        ),
-                        Out(
-                            "table-rebuild",
-                            Accept(
-                                "警告の規則（UniqueConstraintDropsBreakingForeignKeys）は文の由来を読まず、再構築の方言でも同じ選んだ項目から積む（selected の水準が同じ腕）"
-                            )
-                        ),
-                        .. OutEach(
-                            Accept("外部キーの作り直しは一意制約の削除の警告の相手でない"),
                             "fk-alter-columns",
                             "fk-alter-action",
                             "fk-alter-parent"
                         ),
+                    ],
+                    [
+                        Out(
+                            "table-rebuild",
+                            AcceptPlan(
+                                    "再構築の方言（SQLite）の断りは同期の後の検査が起こし、参照先のキーの有無（selected の水準の SQLite の行）で答える"
+                                )
+                                .ProvedBy(
+                                    ExpectRow("realdb-key-in-use-composite"),
+                                    ExpectRow(
+                                        "realdb-rebuild-referenced-primary-key-moved-away-rolls-back"
+                                    )
+                                )
+                        ),
                     ]
                 ),
-                AxisAnswer.Irrelevant(
-                    "data",
-                    "警告の Detail は外部キーの子の表と名前だけを書き、行の値を読まない"
-                ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer
+                    .Irrelevant(
+                        "data",
+                        "3 つの食い違いは宣言だけで決まり、行の値を読まない（行の値で断られる文はデータの事実が別に答える）",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(
+                        ExpectRow("realdb-key-in-use-composite"),
+                        ExpectRow("realdb-fk-set-default-on-not-null-without-default-fails")
+                    ),
+                AxisAnswer.Cross(
                     "referential-action",
-                    "警告の Detail は外部キーの子の表と名前だけを書き、参照アクションを読まない"
+                    In("no-action", "cascade", "set-null", "on-update"),
+                    [
+                        Out(
+                            "set-default",
+                            AcceptPlan(
+                                    "SET DEFAULT の外部キーを断るのは SQL Server だけで、その断りの答えは項目 pe3 の水準が照らす（MySQL・Oracle は SET DEFAULT の外部キーを作らない）"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-fk-set-default-on-not-null-without-default-fails"
+                                    ),
+                                    ExpectRow(
+                                        "realdb-fk-set-default-on-not-null-with-default-commits"
+                                    )
+                                )
+                        ),
+                    ]
                 ),
                 AxisAnswer.Cross(
                     "key-kind",
                     [
-                        .. In("unique"),
-                        InWith(
-                            "composite",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
+                        .. In("primary-key", "unique", "no-key", "computed-key"),
+                        InWith("composite", Expect("realdb-key-in-use-composite")),
                     ],
                     [
                         Out(
-                            "computed-key",
-                            Accept(
-                                "警告の Detail は外部キーの子の表と名前で組み、参照先のキーの列が計算列かを読まない"
-                            )
-                        ),
-                        Out(
                             "unnamed-unique-twin",
-                            Accept(
-                                "警告の Detail は外部キーを名指しし、外す一意制約の身元を読まない"
+                            LevelReason.Pending(
+                                KeyFactsPendingSlice,
+                                "名前の無い一意制約の双子の片方だけを、残す外部キーを張ったまま外す同期を実 DB で流していない（同じ列の集合のキーが残れば受ける見立ては行 plan-candidate-key-added-to-twin-unique-one-dropped-keeps-order の網だけ）"
                             )
                         ),
-                        Out(
-                            "primary-key",
-                            Accept(
-                                "主キーの削除が壊しうる外部キーは主キーの変更の外し直しの別の文で、一意制約の削除の警告の Detail を通らない"
-                            )
-                        ),
-                        Out("no-key", Accept("キーの無い形は一意制約の削除を持たない")),
                         .. OutEach(
-                            Accept(
-                                "SQLite の主キーの宣言の形（rowid の別名・DESC・WITHOUT ROWID）は一意制約の削除の警告を変えない"
+                            LevelReason.Pending(
+                                KeyFactsPendingSlice,
+                                "SQLite の主キーの宣言の形（rowid の別名・DESC・WITHOUT ROWID）の親を参照する外部キーを残したまま主キーを外す同期を流していない（主キーの列の集合が在るかだけを読むので、答えは変わらないはず）"
                             ),
                             "rowid-alias",
                             "desc-key",
@@ -17735,37 +17639,247 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "column-change",
-                    "列の変更を持たない形で、警告の Detail は列を読まない"
+                    In(
+                        "nullability",
+                        "not-null",
+                        "drop-column",
+                        "type-kind",
+                        "integer-width",
+                        "string-length",
+                        "fixed-variable-swap",
+                        "precision-scale",
+                        "drop-column-read-by-generated"
+                    ),
+                    [
+                        Out(
+                            "type-spelling-only",
+                            AcceptPlan(
+                                    "型の変更は、キーの列の集合・外部キー・子の列の NULL 許容と既定値を変えない"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-type-change-under-composite-key-and-unique-commits"
+                                    )
+                                )
+                        ),
+                    ]
                 ),
                 AxisAnswer.Cross(
                     "name-scope",
+                    [.. In("same-table", "other-table", "dialect-scope", "delimited-name")],
                     [
-                        .. In("other-table", "dialect-scope"),
-                        // 4PE5 の期待の行：子の表 pe5_a.pe5_b（別のスキーマ）の名前つきの外部キー pe5_c と、子の表 pe5_a の外部キー pe5_b.pe5_c
-                        // （ドットを含む名前）の警告が、同じ Detail でも外部キーごとに 1 件ずつ出る
-                        InWith(
-                            "delimited-name",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                        InWith(
+                        .. OutEach(
+                            AcceptPlan(
+                                    "表は修飾の付いた名前の全体で引くので、別のスキーマの同じ名前の表は別の表になる（行 realdb-key-in-use-other-schema・realdb-key-in-use-diagram-schema）"
+                                )
+                                .ProvedBy(
+                                    ExpectRow("realdb-key-in-use-other-schema"),
+                                    ExpectRow("realdb-key-in-use-diagram-schema")
+                                ),
                             "other-schema",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
+                            "other-schema-named-constraint"
                         ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "dn4-primary-key-held",
+                "MySQL で、残す外部キーが使う主キーの解除は、代わりに使える索引が 1 本も無ければ必ず断られる。計画は、図に入らない索引の先頭の列（取込の IndexLeadingColumns）を見て、代わりが無いと言い切れるときだけ名指しする（主キーの列で始まる索引があるとき・式の索引があるとき・索引を読めなかったときは、断られても名指ししない）",
+                SyncPlan,
+                ["mysql"],
+                [
+                    .. new[] { "sqlserver", "postgresql", "oracle", "sqlite" }.Select(
+                        target => new RangeExclusion(
+                            target,
+                            AcceptPlan(
+                                    "取込が索引の先頭の列を持ち帰らないので名指しせず、断られた変更は受け皿の項目 dn4-key-facts が答える"
+                                )
+                                .ProvedBy(ExpectRow("realdb-key-in-use-composite")),
+                            "SchemaImportResult.IndexLeadingColumns"
+                        )
+                    ),
+                ],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Decl(
+                        "SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex",
+                        "真（MySQL）だけが、外部キーの参照する列で始まる索引を親のキーの代わりに使う。名指しは宣言でなく、取込の索引の事実が在るかで決める"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
                         InWith(
-                            "other-schema-named-constraint",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
+                            "selected",
+                            Expect("realdb-mysql-held-primary-key-no-index"),
+                            Expect("realdb-mysql-held-primary-key-plain-index"),
+                            Expect("realdb-mysql-held-primary-key-expression-index")
                         ),
                     ],
-                    [Out("same-table", Accept("同じ表に同じ名前の外部キーを 2 本持てない"))]
-                )
+                    [
+                        Out(
+                            "implicit-pk",
+                            AcceptPlan(
+                                    "MySQL は列の変更で主キーを外さず、主キーを外す文は選んだ主キーの変更だけが作る"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-type-change-under-composite-key-and-unique-commits"
+                                    )
+                                )
+                        ),
+                        .. OutEach(
+                            AcceptPlan(
+                                    "名指しは主キーを外す文だけに付き、一意制約を外して付け直す文を読まない"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-type-change-under-composite-key-and-unique-commits"
+                                    ),
+                                    ExpectRow(
+                                        "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits"
+                                    )
+                                ),
+                            "implicit-unique",
+                            "unique-alter-renamed"
+                        ),
+                        .. OutEach(
+                            AcceptPlan(
+                                    "名指しは主キーを外す文だけに付き、外部キーを外して付け直す文を読まない"
+                                )
+                                .ProvedBy(
+                                    ExpectRow("realdb-mysql-fk-alter-to-other-column"),
+                                    ExpectRow(
+                                        "realdb-mysql-computed-fk-column-type-change-rebuilds-fk"
+                                    )
+                                ),
+                            "implicit-fk",
+                            "collateral-fk",
+                            "fk-alter-columns",
+                            "fk-alter-action",
+                            "fk-alter-parent"
+                        ),
+                        Out(
+                            "table-rebuild",
+                            AcceptPlan("再構築の方言（SQLite）は範囲の外")
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-rebuild-referenced-primary-key-moved-away-rolls-back"
+                                    )
+                                )
+                        ),
+                    ]
+                ),
+                AxisAnswer
+                    .Irrelevant(
+                        "data",
+                        "主キーの解除は索引と外部キーだけで断られ、行の値を読まない",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(ExpectRow("realdb-mysql-held-primary-key-no-index")),
+                AxisAnswer
+                    .Irrelevant(
+                        "referential-action",
+                        "外部キーが索引を要るかは参照アクションに依らない",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(
+                        ExpectRow("realdb-mysql-held-primary-key-no-index"),
+                        ExpectRow("realdb-mysql-held-primary-key-cascade"),
+                        ExpectRow("realdb-mysql-held-primary-key-set-null")
+                    ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith("primary-key", Expect("realdb-mysql-held-primary-key-no-index")),
+                        InWith(
+                            "composite",
+                            Expect("realdb-mysql-held-primary-key-composite-key"),
+                            Expect("realdb-mysql-held-primary-key-leading-column-of-composite-key")
+                        ),
+                        InWith("unique", Expect("realdb-mysql-held-primary-key-unique-constraint")),
+                    ],
+                    [
+                        Out(
+                            "no-key",
+                            AcceptPlan("主キーの無い表は主キーの解除を持たない")
+                                .ProvedBy(ExpectRow("realdb-mysql-script-pk-add-only-guarded-drop"))
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            AcceptPlan("MySQL の索引はどれも名前を持ち、名前の無い双子が無い")
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits"
+                                    )
+                                )
+                        ),
+                        Out(
+                            "computed-key",
+                            LevelReason.Pending(
+                                KeyFactsPendingSlice,
+                                "生成列を含む主キーか、生成列で始まる索引を、残す外部キーが使う同期を流していない（索引は先頭の列の名前で比べるので、答えは変わらないはず）"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan("SQLite の主キーの宣言の形で、SQLite は範囲の外")
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-sqlite-rowid-alias-desc-column-key-without-null-rebuild-commits"
+                                    )
+                                ),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith("type-kind", Expect("realdb-mysql-held-primary-key-child-end")),
+                        InWith(
+                            "integer-width",
+                            Expect("realdb-mysql-held-primary-key-no-index"),
+                            Expect("realdb-mysql-held-primary-key-child-column-change-not-selected")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                    "列の変更は、外部キーを付け直せずに残す理由になるだけで、残すと決まった後の名指しは外部キーと索引だけを読む"
+                                )
+                                .ProvedBy(
+                                    ExpectRow("realdb-mysql-held-primary-key-no-index"),
+                                    ExpectRow("realdb-mysql-held-primary-key-child-end"),
+                                    ExpectRow(
+                                        "realdb-mysql-held-primary-key-child-column-change-not-selected"
+                                    )
+                                ),
+                            "type-spelling-only",
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale",
+                            "nullability",
+                            "not-null",
+                            "drop-column",
+                            "drop-column-read-by-generated"
+                        ),
+                    ]
+                ),
+                AxisAnswer
+                    .Irrelevant(
+                        "name-scope",
+                        "索引と外部キーは列の名前と表で引き、制約の名前の範囲を読まない",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(
+                        ExpectRow("realdb-mysql-held-primary-key-no-index"),
+                        ExpectRow("realdb-mysql-held-primary-key-self-reference"),
+                        ExpectRow("realdb-mysql-held-primary-key-same-definition-twice")
+                    )
             ),
             .. SyncPlanMeasure4AnswerOnlyItems,
             ComputedTypeChangeNullabilityItem,
@@ -22139,144 +22253,6 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Irrelevant(
                     "name-scope",
                     "作り直す表から守る表を引く判定は制約の名前を読まない"
-                )
-            ),
-            AnswerOnly(
-                "m4-pe5",
-                "一意制約の削除が外部キーを壊しうる警告（UniqueConstraintDropsBreakingForeignKeys）を、Detail（子の表と外部キーの名前を区切り文字だけでつないだ文字列）の値で重ね、子 a.b ＋ 外部キー c と子 a ＋ 外部キー b.c の警告を 1 件に畳んだ（review-measure4 v5）",
-                SyncPlan,
-                Dialects,
-                [],
-                AxisAnswer.Range(
-                    "dialect-declaration",
-                    Decl(
-                        "SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex",
-                        "真の MySQL は参照する列を先頭に並べる一意制約も外部キーを支えうるとみなし（CanSupportForeignKey）、偽の方言は同じ列集合だけを数える。重ね方（外部キー 1 本につき 1 件・Detail の値では重ねない）はどちらも同じ。判定役（期待の行の網）は宣言を読まない"
-                    )
-                ),
-                AxisAnswer.Cross(
-                    "step-origin",
-                    In("selected"),
-                    [
-                        Out(
-                            "unique-alter-renamed",
-                            Accept(
-                                "警告の Detail の形は外部キーの身元だけで決まり、どの削除の文が支えを外したか（名前の変わる作り直しか）を読まない"
-                            )
-                        ),
-                        Out(
-                            "implicit-fk",
-                            Accept(
-                                "警告は選んだ一意制約の削除が壊しうる外部キーを名指しし、暗黙の付け直しの名指しと別の規則"
-                            )
-                        ),
-                        Out(
-                            "implicit-pk",
-                            Accept(
-                                "主キーの変更の外し直しは外部キーを付け直し、一意制約の削除の警告を出さない"
-                            )
-                        ),
-                        Out(
-                            "implicit-unique",
-                            Accept(
-                                "暗黙の一意制約の外し直しは付け直すので、壊しうる外部キーの警告を出さない"
-                            )
-                        ),
-                        Out(
-                            "collateral-fk",
-                            Accept("巻き添えの外部キーの作り直しは一意制約の削除の警告の相手でない")
-                        ),
-                        Out(
-                            "table-rebuild",
-                            Accept(
-                                "警告の規則は文の由来を読まず、再構築の方言でも同じ選んだ項目から積む（selected の水準が同じ腕）"
-                            )
-                        ),
-                        .. OutEach(
-                            Accept("外部キーの作り直しは一意制約の削除の警告の相手でない"),
-                            "fk-alter-columns",
-                            "fk-alter-action",
-                            "fk-alter-parent"
-                        ),
-                    ]
-                ),
-                AxisAnswer.Irrelevant(
-                    "data",
-                    "警告の重ね方は外部キーの身元だけを読み、行の値を読まない"
-                ),
-                AxisAnswer.Irrelevant(
-                    "referential-action",
-                    "警告の重ね方は外部キーの身元だけを読み、参照アクションを読まない"
-                ),
-                AxisAnswer.Cross(
-                    "key-kind",
-                    [
-                        .. In("unique"),
-                        InWith(
-                            "composite",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                    ],
-                    [
-                        Out(
-                            "computed-key",
-                            Accept(
-                                "警告の重ね方は外部キーの身元で決め、参照先のキーの列が計算列かを読まない"
-                            )
-                        ),
-                        Out(
-                            "unnamed-unique-twin",
-                            Accept(
-                                "警告の重ね方は外部キーを数え、外す一意制約の身元を読まない（同じ外部キーを支えうる削除が 2 つでも 1 件）"
-                            )
-                        ),
-                        Out(
-                            "primary-key",
-                            Accept(
-                                "主キーの削除が壊しうる外部キーは主キーの変更の外し直しの別の文で、一意制約の削除の警告を通らない"
-                            )
-                        ),
-                        Out("no-key", Accept("キーの無い形は一意制約の削除を持たない")),
-                        .. OutEach(
-                            Accept(
-                                "SQLite の主キーの宣言の形（rowid の別名・DESC・WITHOUT ROWID）は一意制約の削除の警告を変えない"
-                            ),
-                            "rowid-alias",
-                            "desc-key",
-                            "without-rowid"
-                        ),
-                    ]
-                ),
-                AxisAnswer.Irrelevant(
-                    "column-change",
-                    "列の変更を持たない形で、警告の重ね方は列を読まない"
-                ),
-                AxisAnswer.Cross(
-                    "name-scope",
-                    [
-                        .. In("other-table", "dialect-scope"),
-                        InWith(
-                            "delimited-name",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                        InWith(
-                            "other-schema",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                        InWith(
-                            "other-schema-named-constraint",
-                            Expect(
-                                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk"
-                            )
-                        ),
-                    ],
-                    [Out("same-table", Accept("同じ表に同じ名前の外部キーを 2 本持てない"))]
                 )
             ),
         ];
@@ -27086,6 +27062,10 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>事実で関係しない理由</summary>
     private static LevelReason Accept(string reason) => LevelReason.Accepted(reason);
+
+    /// <summary>キーの事実と MySQL の主キーの名指しで、流していない形を足す区切り</summary>
+    private const string KeyFactsPendingSlice =
+        "きっかけ待ち（参照されているキーを外す同期の、主キーの宣言の形と生成列）";
 
     /// <summary>値の束縛の全体で確かめた、事実で関係しない理由</summary>
     private static LevelReason AcceptAll(string reason) => Accept(reason).Within(ValueBindingAll);

@@ -366,13 +366,6 @@ Do you want to save it to a file? This does not change the database.</value>
   <data name="SchemaSync_ExecuteConfirmRebuildTablesHeader" xml:space="preserve">
     <value>Tables to recreate:</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmForeignKeyRebuildRisk" xml:space="preserve">
-    <value>Note: the primary key referenced by {0} foreign key(s) changes, and the referenced column may no longer be a candidate key. If so, recreating the foreign key (on SQLite, the foreign key check after the sync) fails; on MySQL / Oracle the change may be left partially applied (the foreign key gone while the primary key is already changed).</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmUniqueConstraintDropRisk" xml:space="preserve">
-    <value>Note: the foreign keys below (parent table / child table.foreign key) reference columns covered by a unique constraint that this sync drops. Dropping it removes the candidate key, so the drop may be rejected or the foreign key may break (unless the primary key still covers the same columns):
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyTypeMismatch" xml:space="preserve">
     <value>Note: the foreign keys below end up with different types on their two ends after the sync. A column change that the database refuses while such a foreign key is in place will fail. Change the column on both ends to the same type:
 {0}</value>
@@ -429,16 +422,8 @@ Do you want to save it to a file? This does not change the database.</value>
     <value>Note: the changes to the tables below are skipped; changes that do not rebuild a table, such as adding a column, still run. This database applies them by rebuilding the table, but objects that use a collation or function registered outside the database, for example by an application (listed after each table), cannot be recreated or read over QuickER's connection, so the sync would be rolled back. An index, or a primary key or unique constraint with such a collation written in it, also blocks rebuilding every other table. To sync these tables, first drop those objects in the database or change them to use built-in collations and functions, then import again:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable" xml:space="preserve">
-    <value>Note: the columns below are not added. The table accepts only certain column types (a SQLite STRICT table accepts only INT, INTEGER, REAL, TEXT, BLOB and ANY), and it refuses the type written for the column, listed after each column, so the sync would be rolled back. To add these columns, change their type in the diagram to one the table accepts:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmColumnDefinitionUnreadable" xml:space="preserve">
     <value>Note: the changes to the type, nullability, description or order of the columns below are skipped. MySQL rewrites the whole column definition for these changes, and the database does not report these definitions correctly (it returns the text listed after each column), so the enum or set members or the expression would be damaged. MySQL reports characters such as emoji as "?", and a real "?" cannot be told apart. To change the type or nullability of an enum or set column, write the real members in the diagram and sync again. Make the other changes directly in the database:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
-    <value>Note: the foreign keys below are not added (when a foreign key belongs to a table being added, that table is not added either). The parent key each one references (listed after each foreign key) uses a collation registered outside the database, for example by an application, or a collation other than the default of its column, so the foreign key check after the sync would be refused over QuickER's connection and the sync would be rolled back. To add them, first change the key in the database to use the default collation of its column, with a built-in collation as that default, then import again:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeySharesUniqueName" xml:space="preserve">
@@ -469,20 +454,12 @@ Do you want to save it to a file? This does not change the database.</value>
     <value>Note: the columns below are NOT NULL timestamp columns. If the table has rows, MySQL by default fills them with 0000-00-00 00:00:00 without an error (or with the current time, depending on its settings). To avoid this, add the column as nullable, fill in the values, then make it NOT NULL:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
-    <value>Note: the referenced columns of the foreign keys below are not exactly a primary key or a unique constraint after the sync. Adding them is likely to fail; on MySQL / Oracle, recreating an existing one can leave it dropped:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmDefaultOnColumnTypeKindChange" xml:space="preserve">
     <value>Note: the columns below have a default value in the database and their type changes kind (old type → new type). The sync keeps the database's default; if it does not fit the new type, the sync or a later insert that uses the default fails (when the sync fails on MySQL or Oracle, DDL is not rolled back and the statements before it stay applied):
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmSchemaQualifiedTableName" xml:space="preserve">
     <value>Note: the tables below have a dot in their name. SQLite reads such a name as a table in an attached database (the part before the dot), so the sync fails unless that database is attached:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmSetDefaultOnNotNullColumn" xml:space="preserve">
-    <value>Note: the foreign keys below use SET DEFAULT on NOT NULL referencing columns (in parentheses). SQL Server creates them only when those columns have a DEFAULT constraint in the database; the diagram does not carry defaults, so they fail (error 1762) unless the columns already have one:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmSetNullOnNotNullColumn" xml:space="preserve">
@@ -701,6 +678,9 @@ Do you want to save it to a file? This does not change the database.</value>
   </data>
   <data name="SchemaSync_ReasonColumnHeldByForeignKey" xml:space="preserve">
     <value>Column {0} cannot be changed while the foreign key "{1}" on table "{2}" is in place.</value>
+  </data>
+  <data name="SchemaSync_ReasonPrimaryKeyHeldByForeignKey" xml:space="preserve">
+    <value>The primary key cannot be dropped while the foreign key "{0}" on table "{1}" is in place.</value>
   </data>
   <data name="SchemaSync_ReasonReplacedConstraintKept" xml:space="preserve">
     <value>The current constraint "{0}" on table "{1}" is kept, so a new one with the same name cannot be created (if the new one were refused, the current one could not be put back).</value>

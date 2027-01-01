@@ -65,28 +65,6 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Excluded.Empty()
                 ),
-            // 一意制約の削除が外部キーを壊しうる警告は、同じ外部キーについて重ねない。同じ外部キーを支えうる一意制約を
-            // 2 つ外しても、その外部キーの警告は 1 件（規則が外部キーの身元ごとに 1 件だけ返す。値では重ねない）
-            Row(
-                    "plan-warning-unique-drop-may-break-fk-named-once-for-two-dropped-uniques",
-                    "同じ外部キーを支えうる一意制約を 2 つ外しても、外部キーを壊しうる警告はその外部キーにつき 1 件",
-                    DialectNames.SqlServer
-                )
-                .Live(s => TwinUniqueParentSchema(s, withUniques: true))
-                .Target(s => TwinUniqueParentSchema(s, withUniques: false))
-                .Select(items =>
-                {
-                    foreach (var item in items)
-                    {
-                        item.IsSelected = item.Kind == SchemaDiffKind.DropUniqueConstraint;
-                    }
-                })
-                .Expect(e =>
-                    e.Warnings.Exact(
-                            "UniqueConstraintDropMayBreakForeignKey(wo_tp): wo_tc.fk_wo_tc_tp"
-                        )
-                        .Excluded.Empty()
-                ),
             // 主キーが置き換える一意制約の警告（持てない方言＝Oracle）は、DB にある SET NULL の外部キーの子の列の NOT NULL 化の
             // 警告より前に積む
             Row(
@@ -117,58 +95,11 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Excluded.Empty()
                 ),
-            // DB にある SET NULL の外部キーの子の列の NOT NULL 化の警告は、一意制約の削除が外部キーを壊しうる警告より前に積む
-            Row(
-                    "plan-warning-order-set-null-live-fk-before-unique-drop-breaking-fk",
-                    "警告の並び: DB にある SET NULL の外部キーの子の列の NOT NULL 化の警告は、一意制約の削除が外部キーを壊しうる警告より前に並ぶ",
-                    DialectNames.PostgreSql
-                )
-                .Live(s => SetNullChildAndReferencedUniqueSchema(s, changed: false))
-                .Target(s => SetNullChildAndReferencedUniqueSchema(s, changed: true))
-                .Select(items =>
-                {
-                    foreach (var item in items)
-                    {
-                        item.IsSelected =
-                            item.Kind
-                                is SchemaDiffKind.AlterColumn
-                                    or SchemaDiffKind.DropUniqueConstraint;
-                    }
-                })
-                .Expect(e =>
-                    e.Warnings.Exact(
-                            "SetNullOnNotNullColumn(wo_sc): fk_wo_sc_sp (p_id)",
-                            "UniqueConstraintDropMayBreakForeignKey(wo_up): wo_uc.fk_wo_uc_up"
-                        )
-                        .Excluded.Empty()
-                ),
-            // 足す外部キーの参照先が候補キーでない警告は、SET DEFAULT と NOT NULL の子の列の警告（SQL Server）より前に積む
-            Row(
-                    "plan-warning-order-fk-not-on-candidate-key-before-set-default",
-                    "警告の並び: 足す外部キーの参照先が候補キーでない警告は、SET DEFAULT と NOT NULL の子の列の警告より前に並ぶ（SQL Server）",
-                    DialectNames.SqlServer
-                )
-                .Live(s => SetDefaultToNonKeySchema(s, withForeignKey: false))
-                .Target(s => SetDefaultToNonKeySchema(s, withForeignKey: true))
-                .Select(items =>
-                {
-                    foreach (var item in items)
-                    {
-                        item.IsSelected = item.Kind == SchemaDiffKind.AddForeignKey;
-                    }
-                })
-                .Expect(e =>
-                    e.Warnings.Exact(
-                            "ForeignKeyNotOnCandidateKey(wo_dc): fk_wo_dc_dp",
-                            "SetDefaultOnNotNullColumn(wo_dc): fk_wo_dc_dp (p_code)"
-                        )
-                        .Excluded.Empty()
-                ),
-            // 付け直せない外部キー（SET NULL で、子の列が同期後に NOT NULL。作れない方言）は外し直さないので、参照先が候補キーで
-            // なくなっても、付け直しの候補キーの警告は出さない（SET NULL の名指しだけ）
+            // 付け直せない外部キー（SET NULL で、子の列が同期後に NOT NULL。作れない方言）は外し直さない。参照先が候補キーでなくなっても、
+            // 名指しは SET NULL の 1 件だけ
             Row(
                     "plan-warning-set-null-blocked-rebuild-is-not-warned-for-candidate-key",
-                    "付け直せない SET NULL の外部キーは、参照先の主キーが移って候補キーでなくなっても、候補キーの警告を出さない（SQL Server）",
+                    "付け直せない SET NULL の外部キーは、参照先の主キーが移って候補キーでなくなっても、SET NULL の名指しだけを出す（SQL Server）",
                     DialectNames.SqlServer
                 )
                 .Live(s => SetNullChildOfMovedPrimaryKeySchema(s, changed: false))
@@ -243,30 +174,6 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>
-    /// SET NULL の外部キーの子の列 wo_sc.p_id を NOT NULL にし、外部キー fk_wo_uc_up が参照する一意制約 uq_wo_up_u を外す図
-    /// （<paramref name="changed"/> が真で変えた後）
-    /// </summary>
-    private static void SetNullChildAndReferencedUniqueSchema(S s, bool changed)
-    {
-        s.Table("wo_sp", S.Pk("id", "integer"));
-        s.Table(
-            "wo_sc",
-            S.Pk("id", "integer"),
-            changed ? S.NotNull("p_id", "integer") : S.Nullable("p_id", "integer")
-        );
-        s.Fk("wo_sp", "wo_sc", "fk_wo_sc_sp", ForeignKeyReferentialAction.SetNull, ("id", "p_id"));
-        s.Table("wo_up", S.Pk("id", "integer"), S.NotNull("u", "integer"));
-        s.Table("wo_uc", S.Pk("id", "integer"), S.Nullable("p_u", "integer"));
-
-        if (!changed)
-        {
-            s.Unique("wo_up", "uq_wo_up_u", "u");
-        }
-
-        s.Fk("wo_up", "wo_uc", "fk_wo_uc_up", ("u", "p_u"));
-    }
-
-    /// <summary>
     /// 親 wo_bp の主キー id を SET NULL の外部キーで参照する子 wo_bc を持ち、親の主キーを k へ移して子の列 p_id を NOT NULL にする図
     /// （<paramref name="changed"/> が真で変えた後。外部キーは変えない）
     /// </summary>
@@ -283,43 +190,5 @@ internal static partial class SyncPlanExpectationRows
             changed ? S.NotNull("p_id", "int") : S.Nullable("p_id", "int")
         );
         s.Fk("wo_bp", "wo_bc", "fk_wo_bc_bp", ForeignKeyReferentialAction.SetNull, ("id", "p_id"));
-    }
-
-    /// <summary>
-    /// 親 wo_dp の候補キーでない列 code を、子 wo_dc の NOT NULL の列 p_code が ON DELETE SET DEFAULT で参照する外部キーを持つ図
-    /// （<paramref name="withForeignKey"/> が偽なら外部キーを持たない）
-    /// </summary>
-    private static void SetDefaultToNonKeySchema(S s, bool withForeignKey)
-    {
-        s.Table("wo_dp", S.Pk("id", "int"), S.NotNull("code", "int"));
-        s.Table("wo_dc", S.Pk("id", "int"), S.NotNull("p_code", "int"));
-
-        if (withForeignKey)
-        {
-            s.Fk(
-                "wo_dp",
-                "wo_dc",
-                "fk_wo_dc_dp",
-                ForeignKeyReferentialAction.SetDefault,
-                ("code", "p_code")
-            );
-        }
-    }
-
-    /// <summary>
-    /// 親 wo_tp の列 u に同じ列の一意制約を 2 つ持ち（<paramref name="withUniques"/> が偽なら持たない）、子 wo_tc がその列を参照する図
-    /// </summary>
-    private static void TwinUniqueParentSchema(S s, bool withUniques)
-    {
-        s.Table("wo_tp", S.Pk("id", "int"), S.NotNull("u", "int"));
-        s.Table("wo_tc", S.Pk("id", "int"), S.Nullable("p_u", "int"));
-
-        if (withUniques)
-        {
-            s.Unique("wo_tp", "uq_wo_tp_u1", "u");
-            s.Unique("wo_tp", "uq_wo_tp_u2", "u");
-        }
-
-        s.Fk("wo_tp", "wo_tc", "fk_wo_tc_tp", ("u", "p_u"));
     }
 }

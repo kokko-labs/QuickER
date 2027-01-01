@@ -13,7 +13,7 @@ public sealed class SyncPlanContext
 {
     /// <summary>取込の結果から、計画の入力（live のスキーマと図の外の情報）を作る</summary>
     /// <remarks>
-    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・仮想の生成列・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・図に入らない制約・列の定義を書き直せるかの判定）は
+    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・仮想の生成列・索引の先頭の列・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・図に入らない制約・列の定義を書き直せるかの判定）は
     /// ここで 1 回だけ写す。呼び出し側（同期の画面・同期計画の総当たり）ごとに写すと、項目を足したときに写し忘れた側だけが
     /// 黙ってその入力の無い計画を作る（警告・除外が画面とテストで割れる）。
     /// </remarks>
@@ -32,6 +32,7 @@ public sealed class SyncPlanContext
             ColumnByteLengths = live.ColumnByteLengths,
             ForeignKeyBindings = live.ForeignKeyBindings,
             VirtualGeneratedColumns = live.VirtualGeneratedColumns,
+            IndexLeadingColumns = live.IndexLeadingColumns,
             UnmodeledConstraintNames =
             [
                 .. live.PrimaryKeyNames,
@@ -40,8 +41,6 @@ public sealed class SyncPlanContext
             ImportWarnings = live.Warnings,
             LiveDependentCheck = live.LiveDependentCheck,
             RebuildBlockers = live.RebuildBlockers,
-            ColumnTypeRestrictions = live.ColumnTypeRestrictions,
-            UncheckableParentKeys = live.UncheckableParentKeys,
             UnmodeledConstraints = live.UnmodeledConstraints,
             ColumnRewriteCheck = live.ColumnRewriteCheck,
         };
@@ -106,6 +105,15 @@ public sealed class SyncPlanContext
     public IReadOnlyList<SchemaVirtualGeneratedColumn> VirtualGeneratedColumns { get; init; } = [];
 
     /// <summary>
+    /// 主キーのほかの索引の先頭の列（取込の結果＝<see cref="SchemaImportResult.IndexLeadingColumns"/>。読めなかったときとほかの方言は <c>null</c>）
+    /// </summary>
+    /// <remarks>
+    /// 合成にも差分にも、文の並びにも使わない。残す外部キーのために必ず断られる主キーの解除を名指しするためだけに参照する
+    /// （<see cref="RefusedChangeReason.PrimaryKeyHeldByForeignKey"/>）。
+    /// </remarks>
+    public IReadOnlyList<SchemaIndexLeadingColumn>? IndexLeadingColumns { get; init; }
+
+    /// <summary>
     /// 図に入らない DB の制約の名前（主キーの名前＝<see cref="SchemaImportResult.PrimaryKeyNames"/> と、取込が図へ入れなかった外部キー・
     /// 無効化された制約の名前＝<see cref="SchemaImportWarnings.ExcludedConstraintNames"/>）
     /// </summary>
@@ -139,20 +147,6 @@ public sealed class SyncPlanContext
     /// （<see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/>）。空なら何もしない。
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
-
-    /// <summary>足す列の宣言の型を限る DB の表（取込の結果＝<see cref="SchemaImportResult.ColumnTypeRestrictions"/>）</summary>
-    /// <remarks>
-    /// 合成には使わない。作り直さない表へ、その表が断る型の列を足す項目を外すためだけに参照する
-    /// （<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。空なら何もしない。
-    /// </remarks>
-    public IReadOnlyList<ITableColumnTypeRestriction> ColumnTypeRestrictions { get; init; } = [];
-
-    /// <summary>同期の実行器の接続では外部キーの検査が断られる親のキー（取込の結果＝<see cref="SchemaImportResult.UncheckableParentKeys"/>）</summary>
-    /// <remarks>
-    /// 合成には使わない。そのキーへの外部キーを足す項目を外すためだけに参照する
-    /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。空なら何もしない。
-    /// </remarks>
-    public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];
 
     /// <summary>図に入らず、キー・列・表の文を DB に断らせる制約（取込の結果＝<see cref="SchemaImportResult.UnmodeledConstraints"/>）</summary>
     /// <remarks>

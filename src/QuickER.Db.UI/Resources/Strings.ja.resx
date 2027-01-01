@@ -366,13 +366,6 @@
   <data name="SchemaSync_ExecuteConfirmRebuildTablesHeader" xml:space="preserve">
     <value>作り直すテーブル:</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmForeignKeyRebuildRisk" xml:space="preserve">
-    <value>注意: {0} 件の外部キーで参照先の主キーが変わり、参照先の列が候補キーでなくなる可能性があります。その場合は外部キーの再作成（SQLite では同期後の外部キー検査）が失敗し、MySQL / Oracle では部分適用（外部キーが消えたまま主キーだけ変わった状態）になり得ます。</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmUniqueConstraintDropRisk" xml:space="preserve">
-    <value>注意: 以下の外部キー（親のテーブル / 子のテーブル.外部キー）は、この同期で削除する一意制約が覆っている列を参照しています。削除すると候補キーが失われるため、削除自体が拒否されるか外部キーが壊れる可能性があります（主キーが同じ列を覆っている場合を除く）:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyTypeMismatch" xml:space="preserve">
     <value>注意: 同期後に、以下の外部キーの両端の列の型が一致しなくなります。外部キーが付いたままでは DB が型を変えられない列の変更は、失敗します。両端の列を同じ型へそろえてください:
 {0}</value>
@@ -429,16 +422,8 @@
     <value>注意: 以下の表への変更は実行しません（列の追加のような、表を作り直さない変更はそのまま実行します）。このデータベースは表を作り直して変更します。しかし、DB の外（アプリなど）で登録した照合順序・関数を使う物（表ごとに後ろへ示します）は、QuickER の接続では作り直すことも読むこともできないため、同期が巻き戻されます。そうした照合順序を使うインデックスと、主キー・一意制約に直に書いたそうした照合順序は、ほかの表の作り直しも止めます。これらの表を同期するには、先に DB 側でその物を消すか、組み込みの照合順序・関数を使う形に直してから、もう一度取り込んでください:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable" xml:space="preserve">
-    <value>注意: 以下の列は追加しません。表が受ける列の型が決まっていて（SQLite の STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY だけを受けます）、列に書く型（列ごとに後ろへ示します）を断るため、同期が巻き戻されます。これらの列を追加するには、図で列の型を表が受ける型に変えてください:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmColumnDefinitionUnreadable" xml:space="preserve">
     <value>注意: 以下の列の、型・NULL の可否・説明・列順の変更は実行しません。MySQL はこれらの変更で列の定義の全部を書き直しますが、この列の定義は DB が正しく返さず（返った表記を列ごとに後ろへ示します）、書き直すと enum・set の選択肢や式が壊れるためです。MySQL は絵文字などを「?」で返すので、本当の「?」とも区別できません。enum・set の列の型か NULL の可否を変えるには、図に本当の選択肢を書いてから、もう一度同期してください。ほかの変更は DB で直接行ってください:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
-    <value>注意: 以下の外部キーは追加しません（追加する表の外部キーなら、その表も追加しません）。参照先の親のキー（外部キーごとに後ろへ示します）が、DB の外（アプリなど）で登録した照合順序か、列の既定と違う照合順序を使うため、同期の後の外部キーの検査が QuickER の接続では断られ、同期が巻き戻されます。追加するには、先に DB 側で、そのキーを列の既定の照合順序を使う形に直し、列の既定も組み込みの照合順序にしてから、もう一度取り込んでください:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeySharesUniqueName" xml:space="preserve">
@@ -469,20 +454,12 @@
     <value>注意: 以下の列は NOT NULL の timestamp です。表に行があると、MySQL は既定の設定でエラーを出さずに既存の行を 0000-00-00 00:00:00 で埋めます（設定によっては現在の日時）。避けるには、NULL を許す列として足し、値を入れてから NOT NULL にしてください:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
-    <value>注意: 以下の外部キーは、同期後の参照先の列が主キーにも一意制約にもちょうど一致しません。追加は失敗する可能性が高く、既存の外部キーの作り直しでは、MySQL / Oracle で外部キーが外れたまま残り得ます:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmDefaultOnColumnTypeKindChange" xml:space="preserve">
     <value>注意: 以下の列はデータベースに既定値があり、型の種類が変わります（旧の型 → 新しい型）。同期はデータベースの既定値を保つため、既定値が新しい型に合わなければ、同期か、既定値を使う行の追加が失敗します（MySQL と Oracle の同期の失敗では DDL が巻き戻らず、それより前の文は適用されたまま残ります）:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmSchemaQualifiedTableName" xml:space="preserve">
     <value>注意: 以下の表は名前にドットを含みます。SQLite はそうした名前を、添付したデータベース（ドットより前の部分）の表として読むため、そのデータベースを添付していなければ同期は失敗します:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmSetDefaultOnNotNullColumn" xml:space="preserve">
-    <value>注意: 以下の外部キーは、NOT NULL の子の列（括弧内）に SET DEFAULT を使っています。SQL Server は、その列に DB 側で DEFAULT 制約があるときだけこの外部キーを作れます。図は列の既定値を持たないため、DEFAULT 制約が無ければ失敗します（エラー 1762。既にあれば通ります）:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmSetNullOnNotNullColumn" xml:space="preserve">
@@ -701,6 +678,9 @@
   </data>
   <data name="SchemaSync_ReasonColumnHeldByForeignKey" xml:space="preserve">
     <value>列 {0} は、テーブル「{2}」の外部キー「{1}」が付いている間は変えられません。</value>
+  </data>
+  <data name="SchemaSync_ReasonPrimaryKeyHeldByForeignKey" xml:space="preserve">
+    <value>主キーは、テーブル「{1}」の外部キー「{0}」が付いている間は外せません。</value>
   </data>
   <data name="SchemaSync_ReasonReplacedConstraintKept" xml:space="preserve">
     <value>テーブル「{1}」の今の制約「{0}」を残すので、同じ名前の新しい制約は作れません（新しい制約が断られると、今の制約に戻せないためです）。</value>

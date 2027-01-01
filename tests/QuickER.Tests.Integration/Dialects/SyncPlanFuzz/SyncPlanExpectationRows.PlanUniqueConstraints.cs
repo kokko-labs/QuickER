@@ -82,63 +82,6 @@ internal static partial class SyncPlanExpectationRows
                     )
                 ),
             Row(
-                    "plan-uq-candidate-key-kept-by-unique-no-warning",
-                    "候補キー証明: 被参照列に UNIQUE が残るなら主キー付け替えでも警告しない",
-                    DialectNames.SqlServer
-                )
-                // customer(id) は主キー兼被参照列。加えて id に一意制約が張られている
-                .Live(s => CustomerOrdersWithUnique(s, "UQ_customer_id", "id"))
-                // 主キーを code へ付け替える（被参照列 id は主キーから外れるが一意制約で候補キーのまま）
-                .Items(_ => [MoveCustomerPrimaryKeyToCode()])
-                // 依存する外部キーの自動の外し直しそのものは行う
-                .Expect(e => e.Warnings.Empty().Sections.Contains("AddForeignKey: *")),
-            Row(
-                    "plan-uq-not-covering-referenced-column-warns",
-                    "候補キー証明: UNIQUE が被参照列と一致しなければ警告する",
-                    DialectNames.SqlServer
-                )
-                // 一意制約は (id, code) の複合＝id 単独の一意性は保証しない
-                .Live(s => CustomerOrdersWithUnique(s, "UQ_customer_id_code", "id", "code"))
-                .Items(_ => [MoveCustomerPrimaryKeyToCode()])
-                .Expect(e => e.Warnings.Exact("ForeignKeyRebuildMayLoseCandidateKey(orders)*")),
-            Row(
-                    "plan-uq-dropped-in-same-sync-warns",
-                    "候補キー証明: 根拠の UNIQUE を同時に削除するなら警告する",
-                    DialectNames.SqlServer
-                )
-                .Live(s => CustomerOrdersWithUnique(s, "UQ_customer_id", "id"))
-                .Items(_ =>
-                    [
-                        MoveCustomerPrimaryKeyToCode(),
-                        I.Unique(
-                            SchemaDiffKind.DropUniqueConstraint,
-                            "customer",
-                            "UQ_customer_id",
-                            ["id"]
-                        ),
-                    ]
-                )
-                .Expect(e => e.Warnings.Contains("ForeignKeyRebuildMayLoseCandidateKey(*")),
-            Row(
-                    "plan-uq-unselected-add-is-not-relied-on",
-                    "候補キー証明: 未選択の UNIQUE 追加はあてにしない",
-                    DialectNames.SqlServer
-                )
-                .Live(s => CustomerOrdersWithUnique(s, null))
-                .Items(_ =>
-                    [
-                        MoveCustomerPrimaryKeyToCode(),
-                        I.Unique(
-                            SchemaDiffKind.AddUniqueConstraint,
-                            "customer",
-                            null,
-                            ["id"],
-                            selected: false
-                        ),
-                    ]
-                )
-                .Expect(e => e.Warnings.Contains("ForeignKeyRebuildMayLoseCandidateKey(*")),
-            Row(
                     "plan-uq-member-alter-injects-implicit-drop-and-readd",
                     "一意制約: 構成列の定義変更で自動 DROP → 再 ADD が注入される",
                     DialectNames.SqlServer
@@ -179,50 +122,6 @@ internal static partial class SyncPlanExpectationRows
                         )
                 ),
             .. ExplicitUniqueDropRows(),
-            Row(
-                    "plan-uq-drop-on-referenced-column-warns-fk-break",
-                    "一意制約: 被参照列の UNIQUE 削除は FK 破壊の警告を積む",
-                    DialectNames.SqlServer
-                )
-                .Live(s =>
-                {
-                    ExpectationScenarios.CustomerOrders(s);
-                    s.Unique("customer", "UQ_customer_id", "id");
-                })
-                .Items(_ =>
-                    [
-                        I.Unique(
-                            SchemaDiffKind.DropUniqueConstraint,
-                            "customer",
-                            "UQ_customer_id",
-                            ["id"]
-                        ),
-                    ]
-                )
-                // 警告は実行を止めない（削除そのものは計画に残る）
-                .Expect(e =>
-                    e.Warnings.Exact(
-                            "UniqueConstraintDropMayBreakForeignKey(customer): orders.FK_orders_customer"
-                        )
-                        .Sections.Exact("DropUniqueConstraint: *")
-                ),
-            Row(
-                    "plan-uq-drop-on-unrelated-column-no-warning",
-                    "一意制約: 被参照列と無関係な UNIQUE 削除は警告しない",
-                    DialectNames.SqlServer
-                )
-                .Live(s => CustomerOrdersWithUnique(s, "UQ_customer_code", "code"))
-                .Items(_ =>
-                    [
-                        I.Unique(
-                            SchemaDiffKind.DropUniqueConstraint,
-                            "customer",
-                            "UQ_customer_code",
-                            ["code"]
-                        ),
-                    ]
-                )
-                .Expect(e => e.Warnings.Empty()),
             Row(
                     "plan-uq-rebuild-changes-are-folded-into-synthesis",
                     "再構築方言: 一意制約の追加・削除は合成スキーマへ畳まれる",
@@ -276,63 +175,7 @@ internal static partial class SyncPlanExpectationRows
             .. UnnamedUniqueTwinRows(),
             // 名前つきの、列の並びだけが違う双子は、選んだ削除の名前の 1 つだけを外す（逐次 DDL の方言。Oracle も持てる）
             .. NamedReorderedUniqueTwinRows(),
-            UniqueDropBreakingForeignKeysWithDelimitedNamesRow(),
         ];
-
-    /// <summary>
-    /// 4PE5：複合の一意制約の削除が壊しうる外部キー 2 本の警告は、Detail（「子の表.外部キーの名前」）が同じ文字列になっても外部キーごとに 1 件ずつ
-    /// 出す。子の表 pe5_a.pe5_b（別のスキーマ pe5_a）の外部キー pe5_c と、子の表 pe5_a の外部キー pe5_b.pe5_c は、どちらも Detail が
-    /// <c>pe5_a.pe5_b.pe5_c</c> になる。既定の側の子の表 pe5_b（別のスキーマにも同じ名前の表がある）の外部キー pe5_c（別のスキーマの表にも同じ
-    /// 名前の外部キーがある）は Detail が <c>pe5_b.pe5_c</c> で、別に 1 件
-    /// </summary>
-    /// <remarks>
-    /// 重ね方は外部キーの身元で決め、Detail の値で決めない（値で重ねると、区切り文字の境目をずらした別の外部キーの警告が 1 件に畳まれる）。
-    /// Detail の形は変えない（実行の確認の文言が読む）。
-    /// </remarks>
-    private static ScenarioRow<SyncPlanExpectationInput> UniqueDropBreakingForeignKeysWithDelimitedNamesRow() =>
-        Row(
-                "plan-warning-unique-drop-may-break-fk-delimited-names-with-same-detail-named-per-fk",
-                "同期: 複合の一意制約の削除が壊しうる外部キー 2 本は、子の表と外部キーの名前の境目をずらして Detail が同じ文字列になっても、外部キーごとに名指しする",
-                AllDialects
-            )
-            .LiveWith(w =>
-            {
-                var type = RealCrossDialectScenarios.IntType(w.Capability);
-                w.Live.Table("pe5_p", S.Pk("id", type), S.NotNull("u", type), S.NotNull("v", type));
-                w.Live.Unique("pe5_p", "uq_pe5_p_uv", "u", "v");
-                w.Live.Table(
-                    "pe5_a.pe5_b",
-                    S.Pk("id", type),
-                    S.Nullable("pu", type),
-                    S.Nullable("pv", type)
-                );
-                w.Live.Fk("pe5_p", "pe5_a.pe5_b", "pe5_c", ("u", "pu"), ("v", "pv"));
-                w.Live.Table(
-                    "pe5_a",
-                    S.Pk("id", type),
-                    S.Nullable("pu", type),
-                    S.Nullable("pv", type)
-                );
-                w.Live.Fk("pe5_p", "pe5_a", "pe5_b.pe5_c", ("u", "pu"), ("v", "pv"));
-                w.Live.Table(
-                    "pe5_b",
-                    S.Pk("id", type),
-                    S.Nullable("pu", type),
-                    S.Nullable("pv", type)
-                );
-                w.Live.Fk("pe5_p", "pe5_b", "pe5_c", ("u", "pu"), ("v", "pv"));
-            })
-            .TargetFromLive(s => s["pe5_p"].UniqueConstraints.Clear())
-            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.DropUniqueConstraint))
-            .Expect(e =>
-                e.Warnings.Count(
-                        "UniqueConstraintDropMayBreakForeignKey(pe5_p): pe5_a.pe5_b.pe5_c",
-                        2
-                    )
-                    .Warnings.Count("UniqueConstraintDropMayBreakForeignKey(pe5_p): pe5_b.pe5_c", 1)
-                    .Excluded.Empty()
-            )
-            .Tagged(RowTag.Ledger("m4-pe5"));
 
     /// <summary>
     /// 名前つきの一意制約の双子（列の並びだけが違う <c>UNIQUE (a, b)</c> の uq_tw_ab と <c>UNIQUE (b, a)</c> の uq_tw_ba）の片方の削除だけを選ぶ行。
@@ -708,25 +551,6 @@ internal static partial class SyncPlanExpectationRows
                         e.Items.Single($"DropUniqueConstraint > #{i} DropUniqueConstraint *");
                     }
                 });
-        }
-    }
-
-    /// <summary>
-    /// customer(id) ← orders(customer_id) に、customer の NULL 許容の列 code と一意制約（<paramref name="name"/> が null なら
-    /// 一意制約は足さない）を足す
-    /// </summary>
-    private static void CustomerOrdersWithUnique(
-        ExpectationSchema s,
-        string? name,
-        params string[] columns
-    )
-    {
-        ExpectationScenarios.CustomerOrders(s);
-        s["customer"].Columns.Add(S.Nullable("code", "INT"));
-
-        if (name is not null)
-        {
-            s.Unique("customer", name, columns);
         }
     }
 }

@@ -221,6 +221,51 @@ internal static partial class SyncPlanExpectationRows
                     }
                 }),
             Row(
+                    "plan-set-null-child-already-not-null-both-ends-type-change",
+                    "暗黙の付け直し: DB で既に NOT NULL の子の列を持つ SET NULL の外部キーは、作れない方言で外さずに名指しする",
+                    DialectNames.SqlServer,
+                    DialectNames.PostgreSql,
+                    DialectNames.Oracle,
+                    DialectNames.Sqlite
+                )
+                .Live(s => SetNullSchema(s, new SetNullShape(ChildNullable: false)))
+                .TargetFromLive(s =>
+                {
+                    s.Col("parent", "id").DataType = "bigint";
+                    s.Col("child", "parent_id").DataType = "bigint";
+                })
+                .Select(SelectSelectable(_ => true))
+                .Expect(e =>
+                {
+                    e.For(
+                        DialectNames.SqlServer,
+                        d => d.Warnings.Exact(SetNullParentWarning).Items.Absent("*ForeignKey > *")
+                    );
+
+                    foreach (
+                        var dialect in new[]
+                        {
+                            DialectNames.PostgreSql,
+                            DialectNames.Oracle,
+                            DialectNames.Sqlite,
+                        }
+                    )
+                    {
+                        e.For(dialect, d => d.Warnings.Absent("SetNullOnNotNullColumn*"));
+                    }
+                })
+                .Tagged(
+                    RowTag
+                        .Control(
+                            "plan-set-null-alter-child-to-not-null-with-other-rebuild",
+                            "同期が NOT NULL にする子の列と、DB で既に NOT NULL の子の列は、名指しする規則が違う"
+                        )
+                        .Except(
+                            DialectNames.MySql,
+                            "SET NULL の外部キーの子の列は NOT NULL にできない（作る文も列の変更も 1830。foreign_key_checks を切っても同じ）"
+                        )
+                ),
+            Row(
                     "plan-set-null-alter-child-to-not-null-with-other-rebuild",
                     "暗黙の付け直し: SET NULL の外部キーだけを外し直さず、ほかの外部キーは外して付け直す（MySQL は NOT NULL 化を先頭へ）",
                     DialectNames.SqlServer,

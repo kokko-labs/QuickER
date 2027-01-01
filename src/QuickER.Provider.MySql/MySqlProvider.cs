@@ -57,7 +57,6 @@ public sealed class MySqlProvider : IDatabaseProvider
             NormalizeTypeNotation = MySqlTypeNotation.Normalize,
             SupportsOnUpdateAction = true,
             SupportsSetDefaultAction = false,
-            SetDefaultRequiresColumnDefault = false,
             SetNullRequiresNullableChildColumn = true,
             SupportsSchemaQualifiedTableNames = true,
             ChecksDefaultOnColumnTypeChange = true,

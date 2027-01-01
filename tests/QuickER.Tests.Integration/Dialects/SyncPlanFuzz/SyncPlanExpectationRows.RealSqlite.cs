@@ -27,6 +27,8 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteScriptRows(),
             .. RealSqliteImportDiscardedRows(),
             .. RealSqliteExistingParentNotUniqueRows(),
+            .. RealSqliteUncheckedChildLosesOtherKeyRows(),
+            .. RealSqliteUncheckedChildKeyFormRows(),
             .. RealSqliteExistingParentExternalCollationRows(),
             .. RealSqliteForeignKeyToExternalCollationParentRows(),
             .. RealSqliteRowidAliasNullRows(),
@@ -1200,7 +1202,6 @@ internal static partial class SyncPlanExpectationRows
                 Stage(r)
                     .Expect(e =>
                     {
-                        e.Warnings.Single("ForeignKeyRebuildMayLoseCandidateKey(np_key_child): *");
                         e.Outcome.Exact("failed: *foreign key mismatch*");
                         e.Unchanged();
                         e.Probe("child-fk").Exact("np_parent.code");
@@ -1261,9 +1262,6 @@ internal static partial class SyncPlanExpectationRows
                 Stage(r)
                     .Expect(e =>
                     {
-                        e.Warnings.Single(
-                            "ForeignKeyNotOnCandidateKey(np_new): FK_np_new_np_parent"
-                        );
                         e.Outcome.Exact("failed: *foreign key mismatch*");
                         e.Unchanged();
                         e.Probe("child-fk").Exact("np_parent.code");
@@ -2034,8 +2032,8 @@ internal static partial class SyncPlanExpectationRows
                         })
                 ),
             Row(
-                    "realdb-rebuild-alter-referenced-pk-warns-candidate-key-loss",
-                    "[Integration] SQLite 同期: 参照される主キーの付け替えで候補キーを失う外部キーを警告する",
+                    "realdb-rebuild-referenced-primary-key-moved-away-rolls-back",
+                    "[Integration] SQLite 同期: 外部キーが参照する主キーをほかの列へ移すと、外部キーの検査が断って元へ戻す",
                     DialectNames.Sqlite
                 )
                 .TargetFromLive(s =>
@@ -2060,14 +2058,11 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            e.Warnings.Count("ForeignKeyRebuildMayLoseCandidateKey(*", 1);
-                            e.Warnings.Single(
-                                "ForeignKeyRebuildMayLoseCandidateKey(ck_child): FK_ck_child_ck_parent*"
-                            );
                             e.Outcome.Exact("failed: *");
                             e.After.Single("pk ck_parent (id)");
                         })
-                ),
+                )
+                .Tagged(SqliteExistingProblemLedger()),
             Row(
                     "realdb-rebuild-alter-fk-replaces-fk",
                     "[Integration] SQLite 同期: 参照アクションの変更は外部キー変更として 1 本に作り直される",

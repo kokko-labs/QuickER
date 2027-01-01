@@ -11,7 +11,7 @@
   4. 新しい外部キー。
   5. 候補キーを証明できない外部キー（「候補キーの証明」）。
 - 新しい外部キーと、親の表か列ペアを変える作り直しは、既存の行（新しい親に無い値）で断られうる（計画は列の値を見ない）。付け直しを後ろに置くと、それが断られたときに付け直しが走らず、外した外部キーが消えたまま残る。外した外部キーは流す前の知らせが名指しする（`src/QuickER.Provider/CLAUDE.sync-restore.md`「戻す文」）。
-- 参照アクションだけの作り直しは行のデータでは断られないが、定義で断られる形がある（SQL Server の NOT NULL の子の列への SET NULL・既定値の無い NOT NULL の子の列への SET DEFAULT）ので、そのままの付け直しと同じ順位にしない。この形は名指しに入れず、評価の規則の警告（`SetNullOnNotNullColumn`・`SetDefaultOnNotNullColumn`）が受け持つ。
+- 参照アクションだけの作り直しは行のデータでは断られないが、定義で断られる形がある（SQL Server の NOT NULL の子の列への SET NULL・既定値の無い NOT NULL の子の列への SET DEFAULT）ので、そのままの付け直しと同じ順位にしない。SET NULL の形は「止まります」の名指し（`src/QuickER.Provider/CLAUDE.sync-refused.md`「必ず断られる変更（RefusedChanges）」）が受け持ち、SET DEFAULT の形は知らせない（SQL Server は巻き戻る）。
 - トランザクションの方言は並びを変えない（出力はバイト不変）。外す文との照合は、子の表と実効名（文から求める `ForeignKeyStepNames`）で組み、親の表と列ペアの集合は `ForeignKeyStepDefinitions.HaveSameParentAndPairs`（親の表は `SchemaNames` の規則・列ペアは並びを見ない対応の集合）で比べる（並びは参照先のキーの並びへ並べ替えるため。集合のキーは `PlanIdentity.ForeignKeyPairSet`＝部分を `SignatureText.Part` で書いてつなぐ。区切り文字だけでつなぐと、区切り文字を含む列名の組が別の組と同じに見え、定義を変えた作り直しをそのまま付け直す文に数える。ガード：期待の行 `plan-arrange-fk-pair-set-with-delimiter-in-column-names-is-a-changed-definition`）。親の表を比べないと、同じ名前・同じ列名のまま親の表だけを変える作り直しをそのまま付け直す文に数え、主キーの変更の付け直しより前に並べる。
 - ガード：形の行の因子 `AddedForeignKey`=OrphanChild（e に親の無い値の行）・`CollateralFk`=RetargetParent（行のある d の外部キーを行 0 の p2 へ移す）と必ず含む行（`m4-pd1-reorder-retarget-parent`）・生成器の水準（行のある子の親の無い値の列への外部キーの追加・必須の形 `orphan-fk-add`）・静的な規則の D9 の並び（前で外した外部キーの付け直しが新しい外部キーの追加より後ろか、段〔そのまま・参照アクションだけ・親か列ペアを変える〕の小さい付け直しが段の大きい付け直しより後ろ）・期待の行 `plan-arrange-add-fk-follows-post-sync-pk-order-with-key-change`・`plan-arrange-fk-action-only-rebuild-before-parent-retarget-names-retarget`（3 段を 1 つの同期に持たせ、MySQL・Oracle の実 DB で親を移す作り直しだけが外れたまま残る）。同期計画の総当たりは、ケースが宣言した既存の行で断られる文の失敗だけ表明 1 を外し、表明 1b（付け直しが消えない）は掛ける（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「総当たりの表明と運用」）。mutation 実証済み。
 
@@ -20,11 +20,11 @@
 - 親のキー（主キー・一意制約）がその列を参照する外部キーを支えうるか（DB がそのキーの削除を外部キーで断るか）は `PlanFacts.CanSupportForeignKey` の 1 か所で決める。
   - 参照する列と同じ列の集合を持つキーは、どの方言でも支える。
   - `ForeignKeyRequiresLeadingIndex` の方言（MySQL）では、参照する列を先頭に並べるもっと長いキーも支えうる（8.0 系や `restrict_fk_on_non_standard_key`=OFF で作れる非標準キーの外部キー。ほかに支える索引が無いとキーの削除が 1553 になる）。
-- 通すのは 3 か所：一意制約の削除の警告（`WarnUniqueConstraintDropsBreakingForeignKeys`）・主キーの変更の外し直しの 2 つの宣言（旧主キーに支えられた外部キー＝`RebuildDeclarations.RequireForeignKeysOffDroppedPrimaryKeys` が通す `DependsOnOldPrimaryKey`、新しい主キーと同じ列を参照し、この計画で外す一意制約に支えられた外部キー＝`RequireForeignKeysOffUniquesReplacedByPrimaryKey`）。
-  - 警告は「新しい主キーが参照する列とちょうど同じ外部キー」を、主キーの変更の外し直しが付け直すとみなして飛ばす。だから外し直しの一意制約の宣言と警告は同じ判定でなければならない。
-  - 前寄せ（`Refusals.FindCertain` のキーの削除の判定）はこの判定を通さず、下の宣言 `ForeignKeySupportAfterKeyDrop` だけで決める（外すキーが支えうるかも、MySQL は参照する列を同じ並びで先頭に持つキーまでで、並びの違うキーは数えない）。だから警告は前寄せより広く、MySQL で参照する列 (a, b) の外部キーに並びの違う一意制約 (b, a) を外すと、前寄せせずに警告だけが出る（MySQL 8.4 は (b, a) で (a, b) を支えないので、前寄せしないのが正しい）。
-  - 警告が先頭の列を数えないと、MySQL で一意制約 UQ(a, b) の先頭の列 a だけを参照する外部キーがあるとき、その一意制約の削除は前寄せされるのに警告が出ずに 1553 で断られる。警告と外し直しの宣言の片方だけが先頭の列を数えると、主キーを (a) へ移しながらその一意制約を外す同期が、警告も外し直しも無いまま断られる。
-- 前寄せのキーの削除の判定（`Refusals.FindCertain` の `KeyDropRefusal`）で、ほかのキーが残れば外部キーが残るか（残るキーが支えるか）は、`CanSupportForeignKey` でなく既定値なしの宣言 `ForeignKeySupportAfterKeyDrop` で決める。「支えうるか」は多めに数えても余分な警告・外し直しが出るだけだが、「残るキーが支えるか」を多めに数えると、断られるキーの削除を前寄せせずに見逃す。
+- 通すのは、主キーの変更の外し直しの 2 つの宣言（旧主キーに支えられた外部キー＝`RebuildDeclarations.RequireForeignKeysOffDroppedPrimaryKeys` が通す `DependsOnOldPrimaryKey`、新しい主キーと同じ列を参照し、この計画で外す一意制約に支えられた外部キー＝`RequireForeignKeysOffUniquesReplacedByPrimaryKey`）。
+  - 利用者が選んだ一意制約の削除・作り直しのためには、外部キーを外し直さない。残る外部キーがその一意制約を使っていれば DB が断り、計画はその理由を前もって知らせない。
+  - 前寄せ（`Refusals.FindCertain` のキーの削除の判定）はこの判定を通さず、下の宣言 `ForeignKeySupportAfterKeyDrop` だけで決める（外すキーが支えうるかも、MySQL は参照する列を同じ並びで先頭に持つキーまでで、並びの違うキーは数えない）。MySQL で参照する列 (a, b) の外部キーに並びの違う一意制約 (b, a) を外すときは前寄せしない（MySQL 8.4 は (b, a) で (a, b) を支えない）。
+  - 外し直しの宣言が先頭の列を数えないと、MySQL で主キーを (a) へ移しながら一意制約 UQ(a, b) を外す同期が、その先頭の列 a だけを参照する外部キーを残したまま 1553 で断られる。
+- 前寄せのキーの削除の判定（`Refusals.FindCertain` の `KeyDropRefusal`）で、ほかのキーが残れば外部キーが残るか（残るキーが支えるか）は、`CanSupportForeignKey` でなく既定値なしの宣言 `ForeignKeySupportAfterKeyDrop` で決める。「支えうるか」は多めに数えても余分な外し直しが出るだけだが、「残るキーが支えるか」を多めに数えると、断られるキーの削除を前寄せせずに見逃す。
   - 事実（2026-12-03 のコンテナでの実測。主キー (a, b) と一意制約 (b, a)／(a, b) の双子）：Oracle 23 と PostgreSQL 16 は、外部キーを作ったときに列集合の同じキー 1 つへ結ぶ（並びは問わない。どれに結ぶかは作った順で決まる：表を作る文の中は主キーが先・一意制約は宣言順、後から足したキーは足した順）。SQL Server 2022 は並びまで同じキー 1 つへ結ぶ（並びの違うキーしか無いと Msg 1776 で作れない）。結んだキーの削除はほかのキーが残っても断られ（ORA-02273・PostgreSQL の依存のエラー・Msg 3725）、結んでいないキーの削除は通る。MySQL 8.4 は結ばず、既定（`restrict_fk_on_non_standard_key=ON`）では参照する列と列も並びも同じ一意キー（主キー・一意制約）が 1 つでも残ればキーの削除を通し、参照する列を先頭に持つ長い一意制約・一意でない索引しか残らなければ 1553 で断る。OFF では長い一意制約も支え、OFF や 8.0 で作った外部キーは長いキーだけに支えられうる（その削除も 1553）。
   - 宣言の値：Oracle・PostgreSQL・SQL Server は `BoundKey`（外部キーが結んだキーを外すときだけ断られる）、MySQL は `SameColumnsInOrder`（残るキーは参照する列と列も並びも同じ主キー・一意制約だけを支えに数え、外すキーは参照する列を同じ並びで先頭に持つものも支えうるとみなす。サーバーの設定は分からないので既定の ON に合わせる）、SQLite は宣言しない（`null`＝テーブル再構築の方言で、キーを 1 つずつ外す文を持たない）。
   - `BoundKey` の結び付き先は図から推定できない（作った順で決まり、取り込んだ DB の履歴は分からない）ので、Oracle の取込が外部キーごとに結んだキー（`ALL_CONSTRAINTS.R_CONSTRAINT_NAME`）を `SchemaImportResult.ForeignKeyBindings`（`SchemaForeignKeyBinding`＝子の表・外部キーの名前・主キーか・キーの名前）に持ち帰り、`SyncPlanContext.FromImport` が計画へ写す（図には保存しない）。事実の無い外部キーは外すキーに結んでいるとみなす（断られるとみなす文＝等級 `Presumed`。前寄せするか、前寄せせずに名指しするかは「外部キーの暗黙の外し直し」の前寄せの前提）。Oracle の取込が返した外部キーは全部がちょうど 1 件の事実を持つことを、同期のテストのランナーが同期の前と後の取込で表明する（違反の頭 `foreign key without binding:`）。
@@ -35,7 +35,7 @@
   - ガード：期待の行 `plan-move-first-key-drop-bound-pk-under-remaining-unique-oracle`（実 Oracle で ORA-02273）・`realdb-oracle-key-drop-of-pk-not-bound-by-fk-commits`・`plan-key-drop-of-pk-not-bound-by-fk-is-not-moved-first-oracle`・`plan-move-first-key-drop-without-binding-fact-assumes-bound-oracle`・`plan-move-first-key-drop-leading-index-out-of-order-mysql`・`plan-key-drop-leading-index-in-order-remains-mysql`・`plan-move-first-key-drop-under-longer-unique-mysql`・`plan-move-first-key-drop-under-unimported-non-unique-index-mysql`（実 MySQL）・`plan-move-first-drop-of-longer-unique-alone-supporting-fk-mysql`（網だけ）・静的な規則 R1（測った事実の独立の写し＝`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・`SyncDialectCapabilitiesNoDefaultsTests`。分岐の軸の台帳の項目は `m5-pe1`。
 - 付け直せるか（候補キーの証明＝`StaysCandidateKey`）は別の判定で、列の集合の完全一致のまま（非標準キーへの付け直しは証明しない＝「候補キーの証明」）。
 - MySQL 8.4 の既定（`restrict_fk_on_non_standard_key`=ON）では非標準キーの外部キーを作れないので、実 DB の段は持たない。網の静的な規則 R1（MySQL は先頭の列の索引も見る）はこの形の失敗を予言できるが、生成器・形の行は一意制約の全列を参照する外部キーしか作らないので、形は期待の行が受け持つ。
-- ガード：期待の行 `plan-implicit-unique-drop-warns-for-fk-on-its-leading-columns-mysql-like`（警告だけを列の集合の完全一致に戻すと赤）・`plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like`（外し直しの一意制約の宣言だけを戻すと赤）。どちらも SQL Server（先頭の列で支えない）と比べる。mutation 実証済み。
+- ガード：期待の行 `plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like`（外し直しの一意制約の宣言だけを列の集合の完全一致に戻すと赤。SQL Server〔先頭の列で支えない〕と比べる）。mutation 実証済み。
 
 ### 外部キーの暗黙の外し直し
 
@@ -56,9 +56,9 @@
   - 「この同期で型が決まる列」は `PostSyncSchema.TypeDecidingColumns` の 1 か所が決める（live に無い列か、live の型と `AreSameType` で同じでない型へ変える列の変更）。NULL 許容だけの列の変更は型を決めない。外部キーの型の照合（`HasPostSyncTypeMismatch`・`CannotReaddWithPostSyncTypes`・`ForeignKeyAdditions.TypedPairs`・前寄せの型の判定）はどれもこの関数を通す。
     - 数えると、DB が受け入れている型の違う外部キー（PostgreSQL の integer → bigint など）を NULL 許容の変更だけで「付け直せない」と名指しして外し直さず、その外部キーに阻まれる主キーの解除が必ず失敗した（PostgreSQL 2BP01・Oracle ORA-02273）。3 か所がそれぞれ列の変更の新しい型を辞書へ写していたので、誤りも 3 か所に写っていた。
     - ガード：形の行（`SyncPlanShapeRows` の因子 `ForeignKeyTypes`=Wider × `TypeChange`=ChildNullability と必ず含む行 L4）・静的な規則 W1（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・`SourceRuleTests`（規則 `sync-type-deciding-column-copies`＝差分の項目の列の新しい型を直接読む箇所をメソッドで数え、理由つきの一覧と照合する）。
-- 選んだ外部キーの追加・作り直しを警告で名指しする名前は、スクリプトが付ける名前（`PlanIdentity.SelectedForeignKeyName`＝`SyncScriptBuilderHelper.ForeignKeyNameToAdd`）の 1 か所で作る（型の食い違いの除外・`ForeignKeyNotOnCandidateKey`・SET NULL の除外・SET DEFAULT の 4 つの警告と、選んでいない変更を前提にする項目の除外の名指し）。
+- 選んだ外部キーの追加・作り直しを警告で名指しする名前は、スクリプトが付ける名前（`PlanIdentity.SelectedForeignKeyName`＝`SyncScriptBuilderHelper.ForeignKeyNameToAdd`）の 1 か所で作る（型の食い違い・SET NULL の警告と、選んでいない変更を前提にする項目の除外の名指し）。
   - リレーションの名前から規約名を作り直すと、名前の無い同じ組の 2 本目が 1 本目と同じ `FK_{子}_{親}` になり、警告が DB にある無関係な外部キーを名指しした。
-  - ガード：期待の行 `plan-warning-names-added-fk-type-mismatch`・`plan-warning-names-added-fk-not-on-candidate-key`・`plan-warning-names-added-fk-set-null`・`plan-warning-names-added-fk-set-default`・`SourceRuleTests`（規則 `sync-selected-foreign-key-names`＝差分の項目のリレーションから `ResolveForeignKeyName` で名前を作り直す呼び出しと、差分の項目の名前から `ConstraintNames.EffectiveForeignKey` で組む呼び出しを、理由つきの一覧と照合する）。
+  - ガード：期待の行 `plan-warning-names-added-fk-type-mismatch`・`plan-warning-names-added-fk-set-null`・`SourceRuleTests`（規則 `sync-selected-foreign-key-names`＝差分の項目のリレーションから `ResolveForeignKeyName` で名前を作り直す呼び出しと、差分の項目の名前から `ConstraintNames.EffectiveForeignKey` で組む呼び出しを、理由つきの一覧と照合する）。
 - 付け直せない外部キー（同期後に両端の型が食い違う外部キー・子の列が同期後に NOT NULL になる SET NULL の外部キー）は、外す理由（主キーの変更・列の変更・途中の状態・索引の喪失）に依らず、その 1 本だけを外さない。ほかの外部キーは普通に外して付け直す。
   - 付け直しは必ず失敗するので、外すと暗黙コミットの方言で外部キーが消えたまま残る。残した外部キーに阻まれて必ず断られる文は、暗黙コミットの方言では次の項目の前寄せが計画の先頭へ移すので、ほかの外部キーが外れる前に失敗する。トランザクションの方言は失敗で巻き戻る。
   - 前寄せだけが「失敗の前に何も外れない」を保証する。前寄せが外れると、同じ列・同じ親の列のほかの外部キーが、失敗する列の変更より前に外れて消えたまま残る（総当たりの静的な規則の D9 と実 DB の表明 1b が名指しする）。

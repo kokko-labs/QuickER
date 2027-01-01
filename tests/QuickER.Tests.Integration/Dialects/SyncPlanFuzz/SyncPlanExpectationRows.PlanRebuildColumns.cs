@@ -274,71 +274,6 @@ internal static partial class SyncPlanExpectationRows
                     ];
                 })
                 .Expect(e => e.Rebuilds.Count("* cols *", 1).Rebuilds.Single("items pk (id,k2)")),
-            Row(
-                    "plan-rebuild-referenced-pk-move-warns-candidate-key-loss",
-                    "再構築: 参照される主キーの付け替えで候補キーを失う外部キーを警告する",
-                    DialectNames.Sqlite
-                )
-                .Live(s => CandidateKeyParentChild(s, uniqueOnId: false))
-                .Items(_ => [MovePrimaryKeyToCode()])
-                .Expect(e =>
-                    e.Warnings.Count("ForeignKeyRebuildMayLoseCandidateKey(*", 1)
-                        .Warnings.Single(
-                            "ForeignKeyRebuildMayLoseCandidateKey(child): FK_child_parent"
-                        )
-                ),
-            // 再構築が落とす属性の警告は、候補キーを失う外部キーの警告より前に並ぶ（同じ親の表の主キーの付け替えで両方が出る形）
-            Row(
-                    "plan-warning-order-rebuild-dropped-attributes-before-candidate-key-loss",
-                    "警告の並び: 再構築が落とす属性の警告は、候補キーを失う外部キーの警告より前に並ぶ",
-                    DialectNames.Sqlite
-                )
-                .Live(s => CandidateKeyParentChild(s, uniqueOnId: false))
-                .Items(_ => [MovePrimaryKeyToCode()])
-                .Context(w => new SyncPlanContext
-                {
-                    LiveEntities = w.Live.Entities,
-                    LiveRelationships = w.Live.Relationships,
-                    TableCreateSql = new Dictionary<string, string>
-                    {
-                        ["parent"] =
-                            "CREATE TABLE parent (id INT PRIMARY KEY, code TEXT NOT NULL DEFAULT 'x')",
-                    },
-                })
-                .Expect(e =>
-                    e.Warnings.Exact(
-                        "TableRebuildDropsColumnAttribute(parent): DEFAULT",
-                        "ForeignKeyRebuildMayLoseCandidateKey(child): FK_child_parent"
-                    )
-                ),
-            Row(
-                    "plan-rebuild-referenced-pk-move-no-warning-with-unique",
-                    "再構築: 被参照列に一意制約がある・子表を削除するなら候補キー喪失を警告しない",
-                    DialectNames.Sqlite
-                )
-                .Live(s => CandidateKeyParentChild(s, uniqueOnId: true))
-                .Items(_ => [MovePrimaryKeyToCode()])
-                .Expect(e => e.Warnings.Empty()),
-            // 元のテストは親に一意制約を足した後で同じ親を使って 2 回目の計画を作る（子表の削除の形も一意制約を持つ）
-            Row(
-                    "plan-rebuild-referenced-pk-move-no-warning-when-child-dropped",
-                    "再構築: 被参照列に一意制約がある・子表を削除するなら候補キー喪失を警告しない",
-                    DialectNames.Sqlite
-                )
-                .Live(s => CandidateKeyParentChild(s, uniqueOnId: true))
-                .Items(w =>
-                    [
-                        MovePrimaryKeyToCode(),
-                        new SchemaDiffItem
-                        {
-                            Kind = SchemaDiffKind.DropTable,
-                            TableName = "child",
-                            Entity = w.Live["child"],
-                            IsSelected = true,
-                        },
-                    ]
-                )
-                .Expect(e => e.Warnings.Empty()),
         ];
 
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RebuildAttributeRows()
@@ -408,21 +343,4 @@ internal static partial class SyncPlanExpectationRows
                 });
         }
     }
-
-    /// <summary>主キー id・自然キー code（NOT NULL の TEXT）の親と、id を参照する子（名前なしの外部キー）を足す</summary>
-    private static void CandidateKeyParentChild(ExpectationSchema s, bool uniqueOnId)
-    {
-        s.Table("parent", S.Pk("id", "INT"), S.NotNull("code", "TEXT"));
-        s.Tbl("child", ("id", "INT", true), ("parent_id", "INT", false));
-        s.Fk("parent", "child", null, ("id", "parent_id"));
-
-        if (uniqueOnId)
-        {
-            s.Unique("parent", null, "id");
-        }
-    }
-
-    /// <summary>親の主キーを id から code へ付け替える主キーの変更（目標の親）</summary>
-    private static SchemaDiffItem MovePrimaryKeyToCode() =>
-        I.AlterPk("parent", S.Detached("parent", S.Nullable("id", "INT"), S.Pk("code", "TEXT")));
 }

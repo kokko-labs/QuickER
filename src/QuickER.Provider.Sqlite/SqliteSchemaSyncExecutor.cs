@@ -32,8 +32,9 @@ namespace QuickER.Provider.Sqlite;
 ///     (子表, 親表) があれば ROLLBACK して子表名を <see cref="SchemaSyncResult.Error"/> に列挙する（<c>Committed=false</c>）。
 ///     同期前から在る違反（SQLite は既定で外部キーを検査しないので親の無い子行は珍しくない）では失敗にしない。
 ///     同期前から検査が断られる子の表（親の列が一意でない・無い外部キーを持つ＝「foreign key mismatch」と、親のキーが DB の外で
-///     登録した照合順序を使う外部キーを持つ＝「no such collation sequence」）は比べない。
-///     同期前に検査できた子の表の検査が同期後に断られたら、同期が作った問題としてその例外で ROLLBACK する。
+///     登録した照合順序を使う外部キーを持つ＝「no such collation sequence」）は、違反を比べない。代わりに、参照先に使えるキーの無い外部キー
+///     （<see cref="SqliteForeignKeyTargets"/>）が同期前より増えていれば、その外部キーを名指しして ROLLBACK する。
+///     同期前に検査できた子の表の検査が同期後に同じ理由で断られたら、同期が作った問題として、その子の表を名指しして ROLLBACK する。
 ///   </item>
 ///   <item>
 ///     同期前には読めたのに読めなくなったビュー（作り直しで消した列を参照するもの等）があれば、同じく ROLLBACK する。
@@ -42,7 +43,7 @@ namespace QuickER.Provider.Sqlite;
 ///     同期前には発火できたのに発火できなくなったトリガー（作り直しで消した列・表を参照するもの等。判定は <see cref="SqliteTriggers"/>）が
 ///     あれば、同じく ROLLBACK する。
 ///   </item>
-///   <item>どちらも無ければ COMMIT する（<c>Committed=true</c>）。</item>
+///   <item>どれも無ければ COMMIT する（<c>Committed=true</c>）。</item>
 /// </list>
 /// </remarks>
 public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
@@ -100,7 +101,8 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     /// <para>
     /// 外部キーの検査は子の表ごとに流す。DB 全体の <c>PRAGMA foreign_key_check;</c> は、親の列が一意でない・無い外部キーが 1 つでも
     /// あると DB 全体で断られ、無関係な同期まで巻き戻す。子の表ごとなら断られるのはその子の表だけなので、同期の前から断られる子の表を
-    /// 比べる対象から外す。その子の表のほかの外部キーの新しい違反は拾わない（検査そのものが断られるため。docs の割り切り）。
+    /// 比べる対象から外す。その子の表のほかの外部キーは、参照先に使えるキーがあるかだけを前後で比べ（<see cref="SqliteForeignKeyTargets"/>）、
+    /// 使えるキーの無い外部キーが増えたら失敗にする。行の新しい違反は拾わない（検査そのものが断られるため。docs の割り切り）。
     /// </para>
     /// </remarks>
     private static async Task<SchemaSyncResult> ExecuteInTransactionAsync(
@@ -125,6 +127,12 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
                     ct
                 )
                 .ConfigureAwait(false);
+            var withoutKeyBefore = SqliteForeignKeyTargets.CollectWithoutKey(
+                conn,
+                tran,
+                uncheckableBefore.Keys,
+                settings.CommandTimeoutSeconds
+            );
             var brokenViewsBefore = await CollectBrokenViewsAsync(
                     conn,
                     tran,
@@ -146,9 +154,8 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
                 await SqliteScripts.RunToEndAsync(cmd, ct).ConfigureAwait(false);
             }
 
-            // FK 整合性を実検査する（同期で違反が増えた (子表, 親表) があれば安全側にロールバックする。
-            // 同期前に検査できた子の表の検査が断られたら、その例外のまま下の catch でロールバックする）
-            var (violationsAfter, _) = await CountForeignKeyViolationsAsync(
+            // FK 整合性を実検査する（同期で違反が増えた (子表, 親表) があれば安全側にロールバックする）
+            var (violationsAfter, uncheckableAfter) = await CountForeignKeyViolationsAsync(
                     conn,
                     tran,
                     settings.CommandTimeoutSeconds,
@@ -156,6 +163,24 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
                     ct
                 )
                 .ConfigureAwait(false);
+
+            // 同期前に検査できた子の表の検査が断られたらロールバックする（SQLite の文は、断られた子の表を言わないことがある）
+            if (uncheckableAfter.Count > 0)
+            {
+                await DbTransactions.RollbackQuietlyAsync(tran).ConfigureAwait(false);
+                result.Error = string.Format(
+                    QuickER.Provider.Resources.Strings.Sync_Error_SqliteForeignKeyUncheckable,
+                    string.Join(
+                        ", ",
+                        uncheckableAfter
+                            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                            .Select(entry => $"{entry.Key} ({entry.Value})")
+                    )
+                );
+                result.Batches.Add(new SchemaSyncBatchResult(1, script, false, result.Error));
+                return result;
+            }
+
             var violatingTables = violationsAfter
                 .Where(entry => entry.Value > violationsBefore.GetValueOrDefault(entry.Key))
                 .Select(entry => entry.Key.Table)
@@ -169,6 +194,30 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
                 result.Error = string.Format(
                     QuickER.Provider.Resources.Strings.Sync_Error_SqliteForeignKeyViolation,
                     string.Join(", ", violatingTables)
+                );
+                result.Batches.Add(new SchemaSyncBatchResult(1, script, false, result.Error));
+                return result;
+            }
+
+            // 前から検査が断られる子の表は、参照先に使えるキーの無い外部キーが増えていれば（参照先のキーを外した・キーの無い列への
+            // 外部キーを足した）ロールバックする
+            var withoutKey = SqliteForeignKeyTargets
+                .CollectWithoutKey(
+                    conn,
+                    tran,
+                    uncheckableBefore.Keys,
+                    settings.CommandTimeoutSeconds
+                )
+                .Where(foreignKey => !withoutKeyBefore.Contains(foreignKey))
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            if (withoutKey.Count > 0)
+            {
+                await DbTransactions.RollbackQuietlyAsync(tran).ConfigureAwait(false);
+                result.Error = string.Format(
+                    QuickER.Provider.Resources.Strings.Sync_Error_SqliteForeignKeyWithoutKey,
+                    string.Join(", ", withoutKey)
                 );
                 result.Batches.Add(new SchemaSyncBatchResult(1, script, false, result.Error));
                 return result;
@@ -298,13 +347,12 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     /// <param name="commandTimeoutSeconds">コマンドのタイムアウトの秒数</param>
     /// <param name="uncheckableBefore">同期前に検査が断られた子の表（同期前の検査では <see langword="null"/>）</param>
     /// <param name="ct">取り消し</param>
-    /// <returns>違反の件数と、検査が断られた子の表</returns>
+    /// <returns>違反の件数と、検査が断られた子の表（値は SQLite のエラーの文）</returns>
     /// <remarks>
     /// <para>
-    /// 子の表は main の普通の表（<c>pragma_table_list</c> の <c>table</c>。仮想表・付属表は外部キーを持たない）。同期前の検査
-    /// （<paramref name="uncheckableBefore"/> が <see langword="null"/>）は、DB に前から在る問題で断られた子の表を数えずに返し
-    /// （<see cref="IsUncheckableBeforeSync"/>）、ほかの理由の <see cref="SqliteException"/> は投げる。同期後の検査は、同期前に
-    /// 断られた子の表を流さず、それ以外の子の表（同期で作った表を含む）の検査が断られたら、その <see cref="SqliteException"/> を投げる。
+    /// 子の表は main の普通の表（<c>pragma_table_list</c> の <c>table</c>。仮想表・付属表は外部キーを持たない）。DB の定義の問題で断られた
+    /// 子の表は数えずに返し（<see cref="IsUncheckable"/>）、ほかの理由の <see cref="SqliteException"/> は投げる。同期後の検査は、同期前に
+    /// 断られた子の表を流さない（返すのは、同期で検査できなくなった子の表。同期で作った表を含む）。
     /// </para>
     /// <para>
     /// 比べる対象から外す断りは、子の表が親の列が一意でない・無い外部キー（SQLite の「foreign key mismatch」）を持つときと、親のキーが
@@ -314,19 +362,19 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     /// </remarks>
     private static async Task<(
         Dictionary<(string Table, string Parent), int> Counts,
-        HashSet<string> Uncheckable
+        Dictionary<string, string> Uncheckable
     )> CountForeignKeyViolationsAsync(
         SqliteConnection conn,
         SqliteTransaction tran,
         int commandTimeoutSeconds,
-        IReadOnlySet<string>? uncheckableBefore,
+        IReadOnlyDictionary<string, string>? uncheckableBefore,
         CancellationToken ct
     )
     {
         var counts = new Dictionary<(string Table, string Parent), int>(
             ForeignKeyViolationKeyComparer.Instance
         );
-        var uncheckable = new HashSet<string>(SqliteIdentifier.NameComparer);
+        var uncheckable = new Dictionary<string, string>(SqliteIdentifier.NameComparer);
         var tables = new List<string>();
 
         await using (
@@ -347,7 +395,7 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
 
         foreach (var table in tables)
         {
-            if (uncheckableBefore?.Contains(table) == true)
+            if (uncheckableBefore?.ContainsKey(table) == true)
             {
                 continue;
             }
@@ -364,10 +412,9 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
                     )
                     .ConfigureAwait(false);
             }
-            catch (SqliteException ex)
-                when (uncheckableBefore is null && IsUncheckableBeforeSync(ex))
+            catch (SqliteException ex) when (IsUncheckable(ex))
             {
-                uncheckable.Add(table);
+                uncheckable.Add(table, ex.Message);
             }
         }
 
@@ -375,12 +422,12 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     }
 
     /// <summary>
-    /// 外部キーの検査が DB に前から在る問題で断られたか（親の列の食い違い <see cref="IsForeignKeyMismatch"/> か、親のキーの照合順序が
+    /// 外部キーの検査が DB の定義の問題で断られたか（親の列の食い違い <see cref="IsForeignKeyMismatch"/> か、親のキーの照合順序が
     /// 接続に無い＝拡張のエラーコードが SQLITE_ERROR_MISSING_COLLSEQ）
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 同期前の検査で比べる対象から外すのは、この 2 つの理由で断られた子の表だけ。どちらも DB の定義と接続で決まり、同期の前に断られた
+    /// 検査できない子の表と数えるのは、この 2 つの理由で断られた子の表だけ。どちらも DB の定義と接続で決まり、同期の前に断られた
     /// 子の表は同期の後も同じ理由で断られる。ロック待ち（busy）・取り消し（interrupt）など、ほかの理由で一度だけ失敗した表を外すと、
     /// その表に同期が作った新しい違反を見逃してコミットするので、ほかの理由の例外は投げ直して巻き戻す。
     /// </para>
@@ -389,7 +436,7 @@ public sealed class SqliteSchemaSyncExecutor : ISchemaSyncExecutor
     /// 使う外部キーの子の表を検査すると、SQLite は親のキーの索引を引く段で断る。照合順序の断りは専用の拡張のエラーコードで見分ける。
     /// </para>
     /// </remarks>
-    private static bool IsUncheckableBeforeSync(SqliteException ex) =>
+    private static bool IsUncheckable(SqliteException ex) =>
         IsForeignKeyMismatch(ex) || ex.SqliteExtendedErrorCode == SqliteErrorMissingCollSeq;
 
     /// <summary>

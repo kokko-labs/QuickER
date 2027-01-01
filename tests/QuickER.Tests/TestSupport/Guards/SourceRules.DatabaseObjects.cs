@@ -86,12 +86,6 @@ internal static partial class SourceRules
                     "既定値のある列の型の種類の変更を警告する"
                 ),
                 new(
-                    "src/QuickER.Provider/Sync/Assessment/AssessmentRules.SetDefaultOnNotNullColumns.cs",
-                    "ColumnDefaults",
-                    1,
-                    "SET DEFAULT の外部キーの子の列に既定値があるか"
-                ),
-                new(
                     "src/QuickER.Provider/Sync/Assessment/AssessmentRules.TableRebuildsDroppingColumnAttributes.cs",
                     "TableCreateSql",
                     2,
@@ -116,6 +110,12 @@ internal static partial class SourceRules
                     "必ず断られる変更：DB にある制約の名前との重なり"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/Assessment/RefusedChanges.cs",
+                    "IndexLeadingColumns",
+                    1,
+                    "必ず断られる変更：残す外部キーのために外せない主キー（MySQL）"
+                ),
+                new(
                     "src/QuickER.Provider/Sync/State/PlanFacts.cs",
                     "VirtualGeneratedColumns",
                     1,
@@ -132,12 +132,6 @@ internal static partial class SourceRules
                     "RebuildBlockers",
                     2,
                     "QuickER の接続では作り直せない表"
-                ),
-                new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.AddColumnsRefusedByTableTypes.cs",
-                    "ColumnTypeRestrictions",
-                    1,
-                    "足す列の型を限る表"
                 ),
                 new(
                     "src/QuickER.Provider/Sync/Selection/SelectionRules.ChangesBlockedByUnmodeledConstraints.cs",
@@ -168,12 +162,6 @@ internal static partial class SourceRules
                     "LiveDependentCheck",
                     1,
                     "列を位置で読む物が別の列を指す変更"
-                ),
-                new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ForeignKeysToUncheckableParentKeys.cs",
-                    "UncheckableParentKeys",
-                    1,
-                    "検査できない親のキーへの外部キー"
                 ),
                 new(
                     "src/QuickER.Provider/Sync/Selection/ConstraintNameHolders.cs",

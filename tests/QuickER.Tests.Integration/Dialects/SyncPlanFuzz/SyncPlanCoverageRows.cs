@@ -661,9 +661,9 @@ internal static class SyncPlanCoverageRows
     /// 変えない（<see cref="SyncPlanFuzzDialect.AllowCascade"/> が偽＝連鎖の経路の重なりを CREATE で断る DB の制約を避ける）ので、
     /// 互いに独立した親子の組 8 つ（どの子も親を 1 つだけ参照する＝連鎖の経路が重ならない。子の列は NULL を許す＝SET NULL と
     /// SET DEFAULT の前提）の外部キーを、ON DELETE / ON UPDATE の 4 つの行き先へそれぞれ変え、5 つの選び方で流す。別の行で、子の列が
-    /// NOT NULL の組 2 つずつを SET NULL・SET DEFAULT へ変える（行も SET NULL と SET DEFAULT で分ける。SET NULL は計画が外して警告し、SET DEFAULT は列の DEFAULT 制約が要ると計画が
-    /// 警告して DB が断る＝宣言 <see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/>・
-    /// <see cref="SyncDialectCapabilities.SetDefaultRequiresColumnDefault"/> の分岐）
+    /// NOT NULL の組 2 つずつを SET NULL・SET DEFAULT へ変える（行も SET NULL と SET DEFAULT で分ける。SET NULL は計画が外して警告する＝宣言
+    /// <see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/> の分岐。SET DEFAULT は計画が何も言わず、列の DEFAULT 制約が無いので DB が
+    /// 断る＝<see cref="SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault"/>）
     /// </summary>
     private static IEnumerable<ScenarioRow<SyncPlanCoverageInput>> SqlServerReferentialActionRows()
     {

@@ -31,7 +31,6 @@ public static class TestDialectCapabilities
             NormalizeTypeNotation = static type => type,
             SupportsOnUpdateAction = true,
             SupportsSetDefaultAction = true,
-            SetDefaultRequiresColumnDefault = false,
             SetNullRequiresNullableChildColumn = false,
             SupportsSchemaQualifiedTableNames = true,
             ChecksDefaultOnColumnTypeChange = false,

@@ -545,6 +545,71 @@ internal abstract partial class SyncPlanFuzzDialect
             ];
 
     /// <summary>
+    /// MySQL の、主キーのほかの索引の先頭の列（取込が読む索引の事実の代わり。MySQL だけ・ほかの方言は読めないとみなして <c>null</c>）
+    /// </summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="entities">DB 側の図の表（QuickER の DDL で作る＝表を作る文が主キーと一意制約を先に作る）</param>
+    /// <param name="relationships">DB 側の図の外部キー（表を作った後に足す）</param>
+    /// <param name="unimported">取込が持ち帰らない索引（省くと無し）</param>
+    /// <remarks>MySQL は、子の列を同じ並びで先頭に持つ索引が無い外部キーを足すとき、子の列の索引を自分で作る。</remarks>
+    public static IReadOnlyList<SchemaIndexLeadingColumn>? IndexLeadingColumns(
+        string dialect,
+        IReadOnlyList<Entity> entities,
+        IReadOnlyList<Relationship> relationships,
+        IEnumerable<(string Table, IReadOnlyList<string> Columns)>? unimported = null
+    )
+    {
+        if (dialect != DialectNames.MySql)
+        {
+            return null;
+        }
+
+        var indexes = entities
+            .SelectMany(e =>
+                e.UniqueConstraints.Select(u =>
+                    (Table: e, Columns: ColumnNames(e, u.ColumnIds).ToList())
+                )
+            )
+            .ToList();
+        var given = (unimported ?? [])
+            .Select(i => new SchemaIndexLeadingColumn(i.Table, i.Columns[0]))
+            .ToList();
+
+        foreach (var relationship in relationships.Where(r => r.ColumnPairs.Count > 0))
+        {
+            var child = entities.FirstOrDefault(e => e.Id == relationship.TargetEntityId);
+
+            if (child is null)
+            {
+                continue;
+            }
+
+            var columns = ColumnNames(child, relationship.ColumnPairs.Select(p => p.TargetColumnId))
+                .ToList();
+            var primaryKey = child.GetPrimaryKeyColumnsInOrder().Select(c => c.Name);
+
+            if (
+                !primaryKey.Take(columns.Count).SequenceEqual(columns)
+                && !indexes.Any(i =>
+                    i.Table == child && i.Columns.Take(columns.Count).SequenceEqual(columns)
+                )
+            )
+            {
+                indexes.Add((child, columns));
+            }
+        }
+
+        return
+        [
+            .. given,
+            .. indexes.Select(i => new SchemaIndexLeadingColumn(i.Table.TableName, i.Columns[0])),
+        ];
+
+        static IEnumerable<string> ColumnNames(Entity entity, IEnumerable<Guid> ids) =>
+            ids.Select(id => entity.Columns.First(c => c.Id == id).Name);
+    }
+
+    /// <summary>
     /// Oracle の DB の外部キーが結び付いた親のキー（取込が読む <c>R_CONSTRAINT_NAME</c> の事実の代わり。Oracle だけ・ほかの方言は空）
     /// </summary>
     /// <param name="dialect">方言名</param>

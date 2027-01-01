@@ -268,7 +268,9 @@ internal static class SyncPlanExpectationRunner
         }
 
         RelationsOnStepPlan(plan);
-        problems.AddRange(RealStageProblems(input, key, facets).Select(p => $"[{key}] {p}"));
+        problems.AddRange(
+            RealStageProblems(input, key, facets, ForeseesKeyRefusal).Select(p => $"[{key}] {p}")
+        );
 
         if (isDialect)
         {
@@ -384,8 +386,29 @@ internal static class SyncPlanExpectationRunner
                 unimportedIndexes: world.Live.UnimportedIndexes,
                 unmodeledNames: context?.UnmodeledConstraintNames,
                 virtualGeneratedColumns: context?.VirtualGeneratedColumns,
+                readsIndexes: context?.IndexLeadingColumns is not null,
                 notices: SyncDetachNoticeText.Of(key, world, planned)
             );
+
+        // 選んだ変更そのものの、外部キーとキーの食い違いで断られる計画か（製品の警告と名指しを読まない）
+        bool ForeseesKeyRefusal() =>
+            SyncKeyFacts
+                .Of(
+                    key,
+                    new SchemaImportResult
+                    {
+                        AutoIncrementColumns = [],
+                        DatabaseObjects = [],
+                        PrimaryKeyNames = [],
+                        ColumnDefaults = [.. context?.ColumnDefaults ?? []],
+                        Entities = world.Live.Entities,
+                        Relationships = world.Live.Relationships,
+                    },
+                    [.. items.Where(i => i.IsSelected)],
+                    plan,
+                    world.Capabilities
+                )
+                .ForeseesRefusal(plan);
 
         // 関係 N4 を製品の計画（製品が例外を投げたら null）に掛ける
         void RelationsOnStepPlan(SyncPlan? product)
@@ -412,6 +435,7 @@ internal static class SyncPlanExpectationRunner
     /// <param name="input">行の入力</param>
     /// <param name="key">流した能力の鍵</param>
     /// <param name="facets">網で作った差分と計画の面</param>
+    /// <param name="foreseesKeyRefusal">外部キーとキーの食い違いの事実（<see cref="SyncKeyFacts"/>）が、計画の断りを答えるか</param>
     /// <remarks>
     /// <para>
     /// 実 DB の段の期待は、実 DB で流すまで誰も読まない。計画の知らせ方を変えた後に期待の直し忘れが残っても、ここが普段の実行で名指しする。
@@ -423,7 +447,8 @@ internal static class SyncPlanExpectationRunner
     private static IEnumerable<string> RealStageProblems(
         SyncPlanExpectationInput input,
         string key,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> facets
+        IReadOnlyDictionary<string, IReadOnlyList<string>> facets,
+        Func<bool> foreseesKeyRefusal
     )
     {
         if (input.Real is not { } real || !input.RealDialects.Contains(key, StringComparer.Ordinal))
@@ -472,16 +497,17 @@ internal static class SyncPlanExpectationRunner
             }
         }
 
-        // 断られる計画は、欄・警告・流す前の知らせのどれかで知らせている
+        // 断られる計画は、欄・警告・流す前の知らせのどれかで知らせているか、テストの側のキーの事実が断りを答える
         if (
             refused.Count == 0
             && facets[ExpectationFacet.Warnings].Count == 0
             && facets.GetValueOrDefault(ExpectationFacet.Detached, []).Count == 0
             && real.UnwarnedFailureReason is null
             && outcomes.Any(e => e.Check(["committed"]) is not null)
+            && !foreseesKeyRefusal()
         )
         {
-            yield return "real stage: the row expects a failure although the plan neither names it, nor warns, nor lists a constraint it takes out";
+            yield return "real stage: the row expects a failure although the plan neither names it, nor warns, nor lists a constraint it takes out, and no key fact refuses it";
         }
 
         var differences = expectations

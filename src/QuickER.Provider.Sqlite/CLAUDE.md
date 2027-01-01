@@ -8,7 +8,7 @@
 ## 読む順（作業 → 読むファイル）
 
 - 取込・型の扱い・DB の定義の原文を流す所・ファイルを開く接続を直す：`src/QuickER.Provider.Sqlite/CLAUDE.import.md`
-- 同期スクリプト・同期実行器・再構築・DDL の外部キーと表名・計画の段で外す判定（STRICT の表・DB の外の照合順序・検査できない親のキー）を直す：`src/QuickER.Provider.Sqlite/CLAUDE.sync.md` → 定義の原文を流す所と接続は `src/QuickER.Provider.Sqlite/CLAUDE.import.md`
+- 同期スクリプト・同期実行器・再構築・DDL の外部キーと表名・計画の段で外す判定（DB の外の照合順序）を直す：`src/QuickER.Provider.Sqlite/CLAUDE.sync.md` → 定義の原文を流す所と接続は `src/QuickER.Provider.Sqlite/CLAUDE.import.md`
 - ビュー・トリガー・索引を壊す変更の判定を直す：`src/QuickER.Provider.Sqlite/CLAUDE.dependents.md` → `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`
 - 取込・型表記・DDL の生成・差分・計画の、方言をまたぐ規則：`src/QuickER.Provider/CLAUDE.md` の「読む順」
 
@@ -42,11 +42,11 @@
 - **SQLite の再構築で rowid の別名（宣言の型 `INTEGER` の単一列の主キー）になり、live では別名でなかった写す列は、移送の前に NULL を断る（印は `TableRebuildPlan.RowidAliasNullGuardColumn`、判定は既定値の無い宣言 `SyncDialectCapabilities.SingleColumnPrimaryKeyReplacesNull`）**：外すと、主キーの付与・移動・型の `INTEGER` への変更・複合の主キーの縮小と、DESC の主キーの表の作り直しで写した NULL が採番の値に変わってコミットし、その列の外部キーが無関係な親を指す（ほかの方言は NOT NULL で断る）。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「rowid の別名へ写す列の NULL」
 
 #### STRICT の表への列の追加
-- **SQLite の同期は、作り直さない STRICT の表へ宣言の型が INT・INTEGER・REAL・TEXT・BLOB・ANY でない列を足す変更を計画の段で外して `AddColumnTypeRefusedByTable` で名指しする（判定は取込の事実 `ITableColumnTypeRestriction` と `SqliteStrictTypes.Accepts` の 1 か所）**：外さないと、STRICT の表がその `ADD COLUMN` を断り、無関係な変更ごと同期全体が巻き戻る。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「STRICT の表への列の追加」
+- **SQLite の同期は、STRICT の表へ、その表が受けない型の列を足す変更も外さずに流し、SQLite が断れば巻き戻す（作り直す表は STRICT が落ちるので通る）**：製品が型の表を持って外すと、SQLite と答えが割れたときに、通る変更を黙って落とす。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「STRICT の表への列の追加」
 
 #### 同期実行器
 - **SQLite の同期実行器は外部キー違反（子の表ごとの検査・同期の前から「foreign key mismatch」で断られる子の表は比べない）とビューの破損と発火できないトリガーを前後で比べる（トリガーの判定は `SqliteTriggers` の 1 か所）。切り替えた PRAGMA は接続をプールしないので接続と一緒に消える**：DB 全体で判定すると既存の孤児行や親の列が一意でない外部キー 1 つで無関係な同期が失敗する。トリガーを比べないと、作り直しはトリガーの本文を検証しないので、消した列・表を参照するトリガーを残して同期がコミットし、発火したときに初めて断られる。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
-- **SQLite の同期は、親の列の組に検査に使えるキーが 1 つも無い（どの一意のキーも DB の外の照合順序か、列の既定と違う照合順序を使う）外部キーの追加・作り直しを計画の段で外して `ForeignKeyToUncheckableParentKey` で名指しし、子の表をその同期で足すなら表の追加ごと外す（事実は取込の `UncheckableParentKeys`。子の表が同期の前から検査できなければ外さない）**：外さないと、実行器の後の外部キーの検査が断られ、無関係な変更ごと同期全体が巻き戻る。外部キーだけを外すと、図の外部キーの無い表が黙って作られる。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
+- **SQLite の同期実行器は、同期の前に検査できた子の表の検査が後で断られたら、子の表と SQLite の文を名指しして巻き戻す。前から検査が断られる子の表は、参照先に使えるキーの無い外部キーが増えたときだけ巻き戻す（判定は `SqliteForeignKeyTargets`。行の違反は拾わない）**：断られた子の表を何も見ずに飛ばすと、参照先のキーを外す同期がコミットし、後で親の行の削除と子の行の追加が断られる。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
 - **QuickER 自身が SQLite で結果を読まない文（DDL・PRAGMA）を実行するのは `SqliteScripts` だけで、`ExecuteNonQuery` を使わない**：行の無い表への `ADD COLUMN … NOT NULL` の後ろの文が断られると、`ExecuteNonQuery` は例外を出さずに後ろを飛ばし、同期の実行器が部分適用をコミットする。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
 
 #### 計画の段のビュー・トリガー・索引の判定

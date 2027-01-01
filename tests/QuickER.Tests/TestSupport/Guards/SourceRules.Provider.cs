@@ -230,8 +230,8 @@ internal static partial class SourceRules
                 new(
                     TransactionalSyncExecutorFiles[2],
                     "DbTransactions.RollbackQuietlyAsync",
-                    4,
-                    "SQLite の同期のトランザクションの後始末（外部キー違反・壊れたビュー・発火できないトリガー・例外の 4 経路）"
+                    6,
+                    "SQLite の同期のトランザクションの後始末（検査できない外部キー・外部キー違反・使えるキーの無い外部キー・壊れたビュー・発火できないトリガー・例外の 6 経路）"
                 )
             ) with
             {
@@ -397,12 +397,12 @@ internal static partial class SourceRules
                 GuardFinder.Nodes(SyncExclusionCalls.Describe)
             ) with
             {
-                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 14 と、作り直さない表の規則 2 つから
+                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 12 と、作り直さない表の規則 2 つから
                 // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、単調でない規則を除いた表の初期化子が名指す 2 つと、
-                // 先回りの並びの関数がその表を読む 1 か所＝21。初期化子の EachRound.Where は、受け手の名前なので数えない）
+                // 先回りの並びの関数がその表を読む 1 か所＝19。初期化子の EachRound.Where は、受け手の名前なので数えない）
                 Floor = new(
                     GuardFinder.Nodes(SyncExclusionCalls.DescribeCandidate),
-                    21,
+                    19,
                     "選んだ項目を外す規則と規則の表への参照"
                 ),
             },
@@ -492,10 +492,10 @@ internal static partial class SourceRules
             ) with
             {
                 MinimumFiles = 3,
-                // live の状態の読みを見つけられること（いまは範囲の全体で 24。計画器が LiveSchema を使わなくなったら空振りになる）
+                // live の状態の読みを見つけられること（いまは範囲の全体で 21。計画器が LiveSchema を使わなくなったら空振りになる）
                 Floor = new(
                     GuardFinder.Nodes(LiveSchemaBypasses.DescribeCandidate),
-                    24,
+                    21,
                     "計画器の LiveSchema の読み"
                 ),
             },
@@ -1003,10 +1003,10 @@ internal static partial class SourceRules
                 GuardFinder.Nodes(SyncAssessmentRuleCalls.Describe)
             ) with
             {
-                // 規則への参照を見つけられること（許す場所の参照も数える。いまは規則の表の要素 14）
+                // 規則への参照を見つけられること（許す場所の参照も数える。いまは規則の表の要素 12）
                 Floor = new(
                     GuardFinder.Nodes(SyncAssessmentRuleCalls.DescribeCandidate),
-                    14,
+                    12,
                     "評価の規則への参照"
                 ),
             },

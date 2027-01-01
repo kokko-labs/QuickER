@@ -297,18 +297,6 @@ public sealed partial record SyncDialectCapabilities
     public required bool SupportsSetDefaultAction { get; init; }
 
     /// <summary>
-    /// 参照アクション <c>SET DEFAULT</c> の外部キーを作るのに、NOT NULL の子の列の DEFAULT 制約が要るか（SQL Server）
-    /// </summary>
-    /// <remarks>
-    /// SQL Server は NOT NULL の子の列に DEFAULT 制約が無いと <c>SET DEFAULT</c> の外部キーを作れない（エラー 1762。NULL を許す
-    /// 子の列では作れ、動きは <c>SET NULL</c> と同じ）。図は列の既定値を持たないので、<c>true</c> の方言では
-    /// <see cref="SyncPlanner"/> が、選んだ外部キーの追加・作り直しのうちこの形のものを
-    /// <see cref="SyncPlanWarningKind.SetDefaultOnNotNullColumn"/> で名指しする（DB 側の列に DEFAULT 制約があれば通るので、
-    /// 実行は止めない）。
-    /// </remarks>
-    public required bool SetDefaultRequiresColumnDefault { get; init; }
-
-    /// <summary>
     /// 参照アクション <c>SET NULL</c> の外部キーを作るのに、子の列が NULL を許すことが要るか（SQL Server・MySQL）
     /// </summary>
     /// <remarks>
@@ -470,8 +458,7 @@ public sealed partial record SyncDialectCapabilities
     /// 列ペアを参照先のキーの並びへ並べ替えて出す（<see cref="ForeignKeyColumnOrder"/>・扱いの表の DDL のマス）。
     /// 同期も、計画が外部キーの追加（明示の追加・作り直し・主キーの変更などに伴う暗黙の付け直し）を参照先の同期後のキーの
     /// 並びへ並べ替える（扱いの表の同期のマス）。候補キーの証明
-    /// （<see cref="SyncPlanWarningKind.ForeignKeyNotOnCandidateKey"/>・<see cref="SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey"/>）
-    /// は、この値に依らず列の集合で比べる。
+    /// （<see cref="Sync.State.PlanFacts.StaysCandidateKey"/>）は、この値に依らず列の集合で比べる。
     /// </para>
     /// </remarks>
     public required bool ReferencedKeyRequiresSameColumnOrder { get; init; }

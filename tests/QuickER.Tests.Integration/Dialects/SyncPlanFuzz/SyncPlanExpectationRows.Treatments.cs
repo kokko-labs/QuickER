@@ -23,10 +23,6 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>空白だけの説明（タブを含む）</summary>
     private const string TreatmentBlank = " \t ";
 
-    /// <summary>NOT NULL の子の列への SET DEFAULT の警告（SQL Server だけが出す）</summary>
-    private const string SetDefaultWarning =
-        "SetDefaultOnNotNullColumn(child): FK_child_parent (parent_id)";
-
     /// <summary>説明を保存できない方言（MySQL）が出す、BMP の外の文字を置き換える警告（表・列の順）</summary>
     private static string[] DescriptionReplacedWarnings =>
         ["DescriptionCharactersReplaced(t): t", "DescriptionCharactersReplaced(t): t.v"];
@@ -37,105 +33,10 @@ internal static partial class SyncPlanExpectationRows
 
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> TreatmentRows() =>
         [
-            // 外部キーの SET DEFAULT（NOT NULL の子の列）
-            SetDefaultAddRow(
-                    Row(
-                        "plan-set-default-on-not-null-child-warns-only-where-declared",
-                        "同期: NOT NULL の子の列への SET DEFAULT の追加は SQL Server の計画だけが警告する",
-                        AllDialects
-                    ),
-                    childNullable: false
-                )
-                .Expect(e =>
-                {
-                    e.For(
-                        DialectNames.SqlServer,
-                        d =>
-                            d.Warnings.Count("SetDefaultOnNotNullColumn*", 1)
-                                .Warnings.Single(SetDefaultWarning)
-                    );
-
-                    foreach (var dialect in AllDialects)
-                    {
-                        if (dialect != DialectNames.SqlServer)
-                        {
-                            e.For(dialect, d => d.Warnings.Absent("SetDefaultOnNotNullColumn*"));
-                        }
-                    }
-                }),
-            SetDefaultAddRow(
-                    Row(
-                        "plan-set-default-on-nullable-child-does-not-warn",
-                        "同期: NULL を許す子の列への SET DEFAULT の追加は SQL Server でも警告しない",
-                        DialectNames.SqlServer
-                    ),
-                    childNullable: true
-                )
-                .Expect(e => e.Warnings.Absent("SetDefaultOnNotNullColumn*")),
-            SetDefaultAddRow(
-                    Row(
-                        "plan-set-default-on-primary-key-child-flagged-nullable-warns-like-not-null",
-                        "同期: DB に無い表の、図で主キーの子の列への SET DEFAULT の追加は、NULL 許容の印があっても NOT NULL の列と同じく SQL Server が警告する",
-                        DialectNames.SqlServer
-                    ),
-                    childNullable: true,
-                    childKeyFlaggedNullable: true
-                )
-                .Expect(e =>
-                    e.Warnings.Count("SetDefaultOnNotNullColumn*", 1)
-                        .Warnings.Single(SetDefaultWarning)
-                ),
-            // 図でだけ主キーにした子の列（DB では NULL を許す主キーでない列）は、主キーの変更を選ばなければ同期後も NULL を許すので
-            // 警告しない（同期後の値は、選んでいない主キーの変更を図の主キーで読まない）
-            SetDefaultAddRow(
-                    Row(
-                        "plan-set-default-on-child-key-only-in-diagram-without-primary-key-change-does-not-warn",
-                        "同期: DB では NULL を許す主キーでない子の列を図でだけ主キーにしても、主キーの変更を選ばなければ列は NULL を許すままなので、SET DEFAULT の追加を SQL Server でも警告しない",
-                        DialectNames.SqlServer
-                    ),
-                    childNullable: true,
-                    childKeyOnlyInDiagram: true
-                )
-                .Expect(e => e.Warnings.Absent("SetDefaultOnNotNullColumn*")),
+            // 断られるかは、子の列の同期後の NULL 許容で決まる：図は NULL 許容でも、NULL 許容化を選ばなければ DB の列は NOT NULL のまま
             Row(
-                    "plan-alter-foreign-key-to-set-default-on-not-null-child-warns-only-where-declared",
-                    "同期: 外部キーを NOT NULL の子の列への SET DEFAULT へ作り直す変更も SQL Server の計画だけが警告する",
-                    DialectNames.SqlServer,
-                    DialectNames.PostgreSql,
-                    DialectNames.Sqlite
-                )
-                .Live(s =>
-                {
-                    s.Table("parent", S.Pk("id", "int"));
-                    s.Table("child", S.Pk("id", "int"), S.NotNull("parent_id", "int"));
-                    s.Fk("parent", "child", "FK_child_parent", ("id", "parent_id"));
-                })
-                .TargetFromLive(s =>
-                    s.Relationships[0].OnDelete = ForeignKeyReferentialAction.SetDefault
-                )
-                .Select(items => items[0].IsSelected = true)
-                .Expect(e =>
-                {
-                    e.Diff.Exact("AlterForeignKey *");
-                    e.For(
-                        DialectNames.SqlServer,
-                        d =>
-                            d.Warnings.Count("SetDefaultOnNotNullColumn*", 1)
-                                .Warnings.Single(SetDefaultWarning)
-                    );
-                    e.For(
-                        DialectNames.PostgreSql,
-                        d => d.Warnings.Absent("SetDefaultOnNotNullColumn*")
-                    );
-                    e.For(
-                        DialectNames.Sqlite,
-                        d => d.Warnings.Absent("SetDefaultOnNotNullColumn*")
-                    );
-                }),
-            // 子の列の NULL 許容は同期後の値で見る：図は NULL 許容でも、NULL 許容化を選ばなければ DB の列は NOT NULL のまま
-            Row(
-                    "plan-set-default-on-child-kept-not-null-by-unselected-alter-warns",
-                    "同期: 図で NULL 許容にした子の列への SET DEFAULT の追加は、NULL 許容化を選ばなければ列が NOT NULL のままなので、SQL Server の計画が警告する",
+                    "plan-set-default-on-child-kept-not-null-by-unselected-alter-fails",
+                    "同期: 図で NULL 許容にした子の列への SET DEFAULT の追加は、NULL 許容化を選ばなければ列が NOT NULL のままなので、SQL Server が断る",
                     DialectNames.SqlServer
                 )
                 .Live(s =>
@@ -150,21 +51,18 @@ internal static partial class SyncPlanExpectationRows
                         ForeignKeyReferentialAction.SetDefault;
                 })
                 .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddForeignKey))
-                .Expect(e =>
-                    e.Warnings.Count("SetDefaultOnNotNullColumn*", 1)
-                        .Warnings.Single(SetDefaultWarning)
-                )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
                         e.Outcome.Exact("failed: *");
                         e.Unchanged();
                     })
-                ),
-            // 逆向き：図は NOT NULL でも、NOT NULL 化を選ばなければ DB の列は NULL を許すままなので警告しない
+                )
+                .Tagged(SetDefaultRefusedOnlyBySqlServer(KeyFactsItem)),
+            // 逆向き：図は NOT NULL でも、NOT NULL 化を選ばなければ DB の列は NULL を許すままなので通る
             Row(
-                    "plan-set-default-on-child-kept-nullable-by-unselected-alter-does-not-warn",
-                    "同期: 図で NOT NULL にした子の列への SET DEFAULT の追加は、NOT NULL 化を選ばなければ列が NULL を許すままなので、SQL Server でも警告しない",
+                    "plan-set-default-on-child-kept-nullable-by-unselected-alter-commits",
+                    "同期: 図で NOT NULL にした子の列への SET DEFAULT の追加は、NOT NULL 化を選ばなければ列が NULL を許すままなので、SQL Server でも通る",
                     DialectNames.SqlServer
                 )
                 .Live(s =>
@@ -179,14 +77,14 @@ internal static partial class SyncPlanExpectationRows
                         ForeignKeyReferentialAction.SetDefault;
                 })
                 .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddForeignKey))
-                .Expect(e => e.Warnings.Absent("SetDefaultOnNotNullColumn*"))
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
                         e.Outcome.Exact("committed");
                         e.After.Count("fk *", 1);
                     })
-                ),
+                )
+                .Tagged(SetDefaultRefusedOnlyBySqlServer(KeyFactsItem)),
             // SET DEFAULT の外部キーを付ける文の 2 つの腕（選んだ追加・列の変更の暗黙の付け直し）× 子の列の DB の既定値の有無
             // （3 回目の効果測定の PE3・台帳の項目 pe3）
             SetDefaultArmRow(readd: false, withDefault: false),
@@ -414,97 +312,6 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>
-    /// 行に、親 parent(id)・子 child(id, parent_id) の DB 側の図と、親 id を参照する外部キー FK_child_parent（ON UPDATE は SET DEFAULT）の
-    /// 追加の項目（選んだ・手で組む）を書く
-    /// </summary>
-    private static ExpectationRow SetDefaultAddRow(
-        ExpectationRow row,
-        bool childNullable,
-        bool childKeyFlaggedNullable = false,
-        bool childKeyOnlyInDiagram = false
-    ) =>
-        row.Live(s =>
-            {
-                s.Table("parent", S.Pk("id", "int"));
-
-                // 主キーの列の印を見る行は、子の表を DB に置かない（子の列の NULL 許容は同期後の値で見るので、DB に在る列は DB の値が
-                // 使われる。図の列の印が読まれるのは DB に無い表・列だけ）
-                if (!childKeyFlaggedNullable)
-                {
-                    s.Table(
-                        "child",
-                        S.Pk("id", "int"),
-                        childNullable
-                            ? S.Nullable("parent_id", "int")
-                            : S.NotNull("parent_id", "int")
-                    );
-                }
-            })
-            .Items(w =>
-            {
-                var parent = w.Live["parent"];
-                Entity child;
-
-                if (childKeyFlaggedNullable)
-                {
-                    // 図の子の表（DB に無い）では parent_id を主キーへ加え、NULL 許容の印を立てたままにする（図のファイルの手書きで
-                    // だけ作れる形）
-                    var flagged = S.Nullable("parent_id", "int");
-                    flagged.IsPrimaryKey = true;
-                    child = new Entity { TableName = "child" };
-                    child.Columns.Add(S.Pk("id", "int"));
-                    child.Columns.Add(flagged);
-                }
-                else
-                {
-                    child = w.Live["child"];
-
-                    // 項目の子の表（図）でだけ parent_id を主キーへ加える（DB の列は主キーでないまま。主キーの変更の項目は作らない）
-                    if (childKeyOnlyInDiagram)
-                    {
-                        child = child.Clone(preserveId: true);
-                        child.Columns[1].IsPrimaryKey = true;
-                    }
-                }
-
-                var addForeignKey = new SchemaDiffItem
-                {
-                    Kind = SchemaDiffKind.AddForeignKey,
-                    TableName = "child",
-                    ColumnName = "parent_id",
-                    ForeignKeyColumnPairs = [new("id", "parent_id")],
-                    ForeignKeyName = "FK_child_parent",
-                    ParentEntity = parent,
-                    ChildEntity = child,
-                    Relationship = new Relationship
-                    {
-                        SourceEntityId = parent.Id,
-                        TargetEntityId = child.Id,
-                        Type = RelationshipType.OneToMany,
-                        ColumnPairs = [new(parent.Columns[0].Id, child.Columns[1].Id)],
-                        ConstraintName = "FK_child_parent",
-                        OnUpdate = ForeignKeyReferentialAction.SetDefault,
-                    },
-                    IsSelected = true,
-                };
-
-                // DB に無い子の表は、表の追加も選ぶ（選ばないと、外部キーの追加が前提の欠けで外れる）
-                return childKeyFlaggedNullable
-                    ?
-                    [
-                        new SchemaDiffItem
-                        {
-                            Kind = SchemaDiffKind.AddTable,
-                            TableName = "child",
-                            Entity = child,
-                            IsSelected = true,
-                        },
-                        addForeignKey,
-                    ]
-                    : [addForeignKey];
-            });
-
-    /// <summary>
     /// 説明を持つ 4 方言で、DB 側の表 t の説明（表・列 v とも <paramref name="live"/>）を、図の説明（<paramref name="target"/>）へ合わせる差分の行を書く
     /// </summary>
     private static ExpectationRow BlankDescriptionDiffRow(
@@ -568,11 +375,11 @@ internal static partial class SyncPlanExpectationRows
     /// 真なら、DB にある SET DEFAULT の外部キーの NULL 許容の子の列を NOT NULL にする（列の変更が外部キーを外して付け直す＝暗黙の付け直しの腕）。
     /// 偽なら、NOT NULL の子の列へ SET DEFAULT の外部キーを足す（選んだ追加の腕）
     /// </param>
-    /// <param name="withDefault">子の列に DB の DEFAULT 制約があるか（あれば SQL Server は SET DEFAULT を受け、警告しない）</param>
+    /// <param name="withDefault">子の列に DB の DEFAULT 制約があるか（あれば SQL Server は SET DEFAULT を受ける）</param>
     private static ExpectationRow SetDefaultArmRow(bool readd, bool withDefault)
     {
         var arm = readd ? "readd" : "selected-add";
-        var shape = withDefault ? "with-default-does-not-warn" : "without-default-warns";
+        var shape = withDefault ? "with-default-commits" : "without-default-fails";
         var row = Row(
             $"plan-set-default-not-null-child-{arm}-{shape}",
             (
@@ -582,8 +389,8 @@ internal static partial class SyncPlanExpectationRows
             )
                 + (
                     withDefault
-                        ? "が、子の列に DB の既定値があるので SQL Server も受けて警告しない"
-                        : "。子の列に DB の既定値が無いので SQL Server は断り、計画が警告する"
+                        ? "が、子の列に DB の既定値があるので SQL Server も受ける"
+                        : "。子の列に DB の既定値が無いので SQL Server は断る"
                 ),
             DialectNames.SqlServer
         );
@@ -620,19 +427,7 @@ internal static partial class SyncPlanExpectationRows
             });
         }
 
-        return row.Expect(e =>
-            {
-                if (withDefault)
-                {
-                    e.Warnings.Absent("SetDefaultOnNotNullColumn*");
-                }
-                else
-                {
-                    e.Warnings.Count("SetDefaultOnNotNullColumn*", 1)
-                        .Warnings.Single(SetDefaultWarning);
-                }
-            })
-            .OnRealDatabase(r =>
+        return row.OnRealDatabase(r =>
             {
                 if (withDefault)
                 {
@@ -655,25 +450,27 @@ internal static partial class SyncPlanExpectationRows
                     }
                 });
             })
-            .Tagged(
-                RowTag
-                    .Ledger("pe3")
-                    .Except(
-                        DialectNames.PostgreSql,
-                        "SetDefaultRequiresColumnDefault が偽で、PostgreSQL は既定値の無い NOT NULL の列への SET DEFAULT を作る（警告の門の外）"
-                    )
-                    .Except(
-                        DialectNames.Sqlite,
-                        "SetDefaultRequiresColumnDefault が偽で、SQLite は既定値の無い NOT NULL の列への SET DEFAULT を作る（警告の門の外）"
-                    )
-                    .Except(
-                        DialectNames.MySql,
-                        "SupportsSetDefaultAction が偽で、MySQL は SET DEFAULT の外部キーを作らない（製品は実効値へ畳む）"
-                    )
-                    .Except(
-                        DialectNames.Oracle,
-                        "SupportsSetDefaultAction が偽で、Oracle は SET DEFAULT の外部キーを作らない（製品は実効値へ畳む）"
-                    )
-            );
+            .Tagged(SetDefaultRefusedOnlyBySqlServer("pe3"));
     }
+
+    /// <summary>NOT NULL の子の列への SET DEFAULT を、DEFAULT 制約の有無で断るか決める方言（SQL Server）だけの行の札</summary>
+    private static RowTag SetDefaultRefusedOnlyBySqlServer(string ledgerItem) =>
+        RowTag
+            .Ledger(ledgerItem)
+            .Except(
+                DialectNames.PostgreSql,
+                "PostgreSQL は、既定値の無い NOT NULL の列への SET DEFAULT の外部キーを作る（断らない）"
+            )
+            .Except(
+                DialectNames.Sqlite,
+                "SQLite は、既定値の無い NOT NULL の列への SET DEFAULT の外部キーを作る（断らない）"
+            )
+            .Except(
+                DialectNames.MySql,
+                "SupportsSetDefaultAction が偽で、MySQL は SET DEFAULT の外部キーを作らない（製品は実効値へ畳む）"
+            )
+            .Except(
+                DialectNames.Oracle,
+                "SupportsSetDefaultAction が偽で、Oracle は SET DEFAULT の外部キーを作らない（製品は実効値へ畳む）"
+            );
 }

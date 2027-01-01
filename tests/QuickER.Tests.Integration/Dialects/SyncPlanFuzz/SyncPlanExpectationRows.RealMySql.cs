@@ -728,9 +728,6 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // 並びは残る一意制約で見る（付け直す uq_a の削除を先に置くと、uq_a が消えて uq_b が残る）
                             e.Script.Contains("*DROP INDEX `uq_b`*", "*DROP INDEX `uq_a`*");
-                            e.Warnings.Contains(
-                                "UniqueConstraintDropMayBreakForeignKey(md_p): md_c.fk_md_c"
-                            );
                             e.Outcome.Exact("failed: *");
                             e.After.Count("uq md_p *", 1);
                             e.After.Single("uq md_p uq_a (u)");
@@ -838,9 +835,6 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Script.Contains("*DROP INDEX `uq_b`*", "*DROP INDEX `uq_a`*");
-                            e.Warnings.Contains(
-                                "UniqueConstraintDropMayBreakForeignKey(md_p): md_c.fk_md_c"
-                            );
                             e.Outcome.Exact("failed: *");
                             e.After.Count("uq md_p *", 1);
                             e.After.Single("uq md_p uq_a (u,w)");
@@ -1603,7 +1597,6 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Diff.Single("AlterPrimaryKey pk_parent *");
-                            e.Warnings.Contains("ForeignKeyRebuildMayLoseCandidateKey(*)*");
                             // 再 ADD できない外部キーがあるため失敗し、部分適用があり得る旨の説明が付く
                             e.Outcome.Exact(RealMySqlScenarios.StatementFailed("*"));
                             // MySQL の DDL は暗黙コミット＝主キーの付け替えは適用済みのまま残り、外した外部キーは戻らない

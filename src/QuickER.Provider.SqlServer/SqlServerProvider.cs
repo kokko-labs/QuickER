@@ -56,7 +56,6 @@ public sealed class SqlServerProvider : IDatabaseProvider
             NormalizeTypeNotation = SqlServerTypeNotation.Normalize,
             SupportsOnUpdateAction = true,
             SupportsSetDefaultAction = true,
-            SetDefaultRequiresColumnDefault = true,
             SetNullRequiresNullableChildColumn = true,
             SupportsSchemaQualifiedTableNames = true,
             ChecksDefaultOnColumnTypeChange = true,

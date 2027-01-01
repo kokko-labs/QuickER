@@ -4,232 +4,24 @@ using System.Linq;
 using QuickER.Dialects;
 using QuickER.Provider;
 using QuickER.Tests.TestSupport.Engines;
-using C = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.SyncPlanExpectationCapabilities;
 using I = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.ExpectationItems;
+using S = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.ExpectationSchema;
+using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenarios;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 計画の段の期待の行（候補キー：選んだ外部キーの追加の参照先が同期後の主キー・一意制約でなければ警告する・証明できない追加の並び・
-/// 参照する列の集合が新しい主キーと違う付け直し）
+/// 計画の段の期待の行（候補キーの証明：DDL が暗黙コミットされる方言は、参照先が同期後の主キーか一意制約だと証明できない外部キーを、
+/// 外部キーの追加の最後へ回す）
 /// </summary>
 internal static partial class SyncPlanExpectationRows
 {
-    private const string AddForeignKeyNotOnCandidateKeyDescription =
-        "候補キー: 選んだ外部キーの追加は、参照先が同期後の主キー・一意制約でなければ警告する";
-
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> PlanCandidateKeyRows() =>
         [
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-non-key-warns",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w => [AddForeignKeyToCustomer(w, "code")]
-                )
-                .Expect(e => e.Warnings.Exact("ForeignKeyNotOnCandidateKey*")),
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-unique-added-in-same-plan-no-warning",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w =>
-                        [
-                            AddForeignKeyToCustomer(w, "code"),
-                            I.Unique(
-                                SchemaDiffKind.AddUniqueConstraint,
-                                "customer",
-                                null,
-                                ["code"]
-                            ),
-                        ]
-                )
-                .Expect(e => e.Warnings.Empty()),
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-pk-no-warning",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w => [AddForeignKeyToCustomer(w, "id")]
-                )
-                .Expect(e => e.Warnings.Empty()),
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-live-unique-no-warning",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w => [AddForeignKeyToCustomer(w, "code")],
-                    s => s.Unique("customer", "UQ_customer_code", "code")
-                )
-                .Expect(e => e.Warnings.Empty()),
-            // 同じ計画で追加する表の一意制約も候補キーに数える（表の作成と一緒に作られる）
-            .. new[] { false, true }.Select(withUnique =>
-                (ScenarioRow<SyncPlanExpectationInput>)
-                    CandidateKeyRow(
-                            Row(
-                                $"plan-candidate-key-add-fk-to-new-table-{(withUnique ? "unique-no-warning" : "non-key-warns")}",
-                                AddForeignKeyNotOnCandidateKeyDescription,
-                                DialectNames.SqlServer
-                            ),
-                            w =>
-                            {
-                                var brandSchema = new ExpectationSchema();
-                                var brand = brandSchema.Tbl(
-                                    "brand",
-                                    ("id", "INT", true),
-                                    ("code", "INT", false)
-                                );
-
-                                if (withUnique)
-                                {
-                                    brandSchema.Unique("brand", "UQ_brand_code", "code");
-                                }
-
-                                return
-                                [
-                                    I.AddForeignKey(
-                                        brand,
-                                        w.Live["orders"],
-                                        "FK_brand",
-                                        new ForeignKeyColumnNamePair("code", "customer_code")
-                                    ),
-                                    new SchemaDiffItem
-                                    {
-                                        Kind = SchemaDiffKind.AddTable,
-                                        TableName = "brand",
-                                        Entity = brand,
-                                        IsSelected = true,
-                                    },
-                                ];
-                            }
-                        )
-                        .Expect(e =>
-                        {
-                            if (withUnique)
-                            {
-                                e.Warnings.Empty();
-                            }
-                            else
-                            {
-                                e.Warnings.Exact("ForeignKeyNotOnCandidateKey*");
-                            }
-                        })
-            ),
-            // 主キーを外す変更と一緒に選ぶと、主キーを参照する外部キーも候補キーを失う（差分と同じく、外部キーの
-            // 参照先は図＝主キーを外した後の表）
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-removed-pk-warns",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w =>
-                    {
-                        var keyless = w.Live["customer"].Clone(preserveId: true);
-                        keyless.Columns[0].IsPrimaryKey = false;
-                        return
-                        [
-                            I.AddForeignKey(
-                                keyless,
-                                w.Live["orders"],
-                                "FK_new",
-                                new ForeignKeyColumnNamePair("id", "customer_code")
-                            ),
-                            I.AlterPk("customer", keyless),
-                        ];
-                    }
-                )
-                .Expect(e => e.Warnings.Contains("ForeignKeyNotOnCandidateKey*")),
-            // DDL が暗黙コミットされる方言では、証明できない追加を外部キーの追加の最後へ回す（断られても、ほかの付け直しは
-            // 済んでいる）。巻き戻る方言は選んだ順のまま
-            Row(
-                    "plan-candidate-key-unproven-fk-add-goes-last-where-ddl-commits",
-                    AddForeignKeyNotOnCandidateKeyDescription,
-                    DialectNames.MySql,
-                    DialectNames.SqlServer
-                )
-                .Live(ExpectationScenarios.CustomerOrdersWithCodeAndKind)
-                .Items(w =>
-                    [
-                        AddForeignKeyToCustomer(w, "code"),
-                        I.AddForeignKey(
-                            w.Live["customer"],
-                            w.Live["orders"],
-                            "FK_proven",
-                            new ForeignKeyColumnNamePair("id", "customer_kind")
-                        ),
-                    ]
-                )
-                .Expect(e =>
-                    e.For(
-                            DialectNames.MySql,
-                            x =>
-                                x.Sections.Count("AddForeignKey: *", 1)
-                                    .Sections.Single(
-                                        "AddForeignKey: #1 AddForeignKey orders fk=FK_proven; #0 AddForeignKey orders fk=FK_new"
-                                    )
-                        )
-                        .For(
-                            DialectNames.SqlServer,
-                            x =>
-                                x.Sections.Count("AddForeignKey: *", 1)
-                                    .Sections.Single(
-                                        "AddForeignKey: #0 AddForeignKey orders fk=FK_new; #1 AddForeignKey orders fk=FK_proven"
-                                    )
-                        )
-                ),
-            // 同じ列集合の一意制約が 2 つあれば、1 つを外してももう 1 つが同期後の候補キーとして残る（照合は名前と列集合）
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-twin-unique-one-dropped-no-warning",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w =>
-                        [
-                            AddForeignKeyToCustomer(w, "code"),
-                            I.Unique(
-                                SchemaDiffKind.DropUniqueConstraint,
-                                "customer",
-                                "UQ1",
-                                ["code"]
-                            ),
-                        ],
-                    TwinCodeUniques
-                )
-                .Expect(e => e.Warnings.Empty()),
-            CandidateKeyRow(
-                    Row(
-                        "plan-candidate-key-add-fk-to-twin-unique-both-dropped-warns",
-                        AddForeignKeyNotOnCandidateKeyDescription,
-                        DialectNames.SqlServer
-                    ),
-                    w =>
-                        [
-                            AddForeignKeyToCustomer(w, "code"),
-                            I.Unique(
-                                SchemaDiffKind.DropUniqueConstraint,
-                                "customer",
-                                "UQ1",
-                                ["code"]
-                            ),
-                            I.Unique(
-                                SchemaDiffKind.DropUniqueConstraint,
-                                "customer",
-                                "UQ2",
-                                ["code"]
-                            ),
-                        ],
-                    TwinCodeUniques
-                )
-                .Expect(e => e.Warnings.Contains("ForeignKeyNotOnCandidateKey*")),
+            .. CandidateKeyShapes.Select(CandidateKeyOrderRow),
             Row(
                     "plan-candidate-key-referenced-column-set-change-still-runs-where-ddl-commits",
-                    "候補キー: 参照する列の集合が新しい主キーと違う付け直しは、MySQL でも警告して計画に入れる",
+                    "候補キー: 参照する列の集合が新しい主キーと違う付け直しも、MySQL の計画に入れる",
                     DialectNames.MySql
                 )
                 .Live(s => ExpectationScenarios.PairReference(s))
@@ -244,7 +36,6 @@ internal static partial class SyncPlanExpectationRows
                 .Expect(e =>
                     AddedForeignKeyPairs(
                         e.Sections.Contains("AlterPrimaryKey*: *")
-                            .Warnings.Exact("ForeignKeyRebuildMayLoseCandidateKey*")
                             .Detached.Exact("Readded(ref): FK_ref", "Changed(pair): PRIMARY KEY"),
                         "FK_ref",
                         "a>ra,b>rb"
@@ -252,38 +43,337 @@ internal static partial class SyncPlanExpectationRows
                 ),
         ];
 
-    /// <summary>
-    /// 候補キーの行に、DB 側の図（<see cref="ExpectationScenarios.CustomerOrdersWithCodeAndKind"/> に <paramref name="live"/> を
-    /// 当てたもの）と手で組む項目を付ける
-    /// </summary>
-    private static ExpectationRow CandidateKeyRow(
-        ExpectationRow row,
-        Func<ExpectationWorld, IEnumerable<SchemaDiffItem>> items,
-        Action<ExpectationSchema>? live = null
-    ) =>
-        row.Live(s =>
-            {
-                ExpectationScenarios.CustomerOrdersWithCodeAndKind(s);
-                live?.Invoke(s);
-            })
-            .Items(items);
+    /// <summary>候補キーの証明の形（外部キー fk_new が参照する表 co_p のキーの、同期の前と後）</summary>
+    /// <param name="Id">行の Id の部分</param>
+    /// <param name="Description">行の説明の部分</param>
+    /// <param name="Referenced">fk_new が参照する列</param>
+    /// <param name="Proven">同期後の主キーか一意制約が、参照する列と列の集合で一致するか</param>
+    private sealed record CandidateKeyShape(
+        string Id,
+        string Description,
+        string[] Referenced,
+        bool Proven
+    )
+    {
+        /// <summary>DB の主キー</summary>
+        public string[] LiveKey { get; init; } = ["id"];
 
-    /// <summary>customer の列 <paramref name="parentColumn"/> を orders.customer_code で参照する外部キー FK_new の追加</summary>
-    private static SchemaDiffItem AddForeignKeyToCustomer(
-        ExpectationWorld w,
-        string parentColumn
-    ) =>
-        I.AddForeignKey(
-            w.Live["customer"],
-            w.Live["orders"],
-            "FK_new",
-            new ForeignKeyColumnNamePair(parentColumn, "customer_code")
+        /// <summary>図の主キー</summary>
+        public string[] TargetKey { get; init; } = ["id"];
+
+        /// <summary>DB の一意制約の列（名前は並びの番号で付ける）</summary>
+        public string[][] LiveUniques { get; init; } = [];
+
+        /// <summary>図に残す一意制約の番号（<see cref="LiveUniques"/> の並び）</summary>
+        public int[] KeptUniques { get; init; } = [];
+
+        /// <summary>図が足す一意制約の列</summary>
+        public string[]? AddedUnique { get; init; }
+
+        /// <summary>図が足す一意制約を選ばないか</summary>
+        public bool SkipsAddedUnique { get; init; }
+
+        /// <summary>fk_new が DB に在り、主キーの変更が外して付け直すか（偽なら図が足す）</summary>
+        public bool Readded { get; init; }
+
+        /// <summary>参照先の表 co_p も同じ同期で作るか</summary>
+        public bool CreatesParent { get; init; }
+    }
+
+    /// <summary>候補キーの証明の形の一覧</summary>
+    /// <remarks>表は静的な初期化で行を組むときに読むので、ファイルをまたぐ静的なフィールドの初期化の順に依らないプロパティにする。</remarks>
+    private static CandidateKeyShape[] CandidateKeyShapes =>
+        [
+            new("added-to-plain-column", "主キーでも一意でもない列への追加", ["code"], false),
+            new("added-to-primary-key", "主キーへの追加", ["id"], true),
+            new("added-to-unique", "DB の一意制約への追加", ["code"], true)
+            {
+                LiveUniques =
+                [
+                    ["code"],
+                ],
+                KeptUniques = [0],
+            },
+            new(
+                "added-to-unique-added-in-same-sync",
+                "同じ同期で足す一意制約への追加",
+                ["code"],
+                true
+            )
+            {
+                AddedUnique = ["code"],
+            },
+            new(
+                "added-under-wider-unique",
+                "もっと広い一意制約だけがある列への追加",
+                ["code"],
+                false
+            )
+            {
+                LiveUniques =
+                [
+                    ["code", "kind"],
+                ],
+                KeptUniques = [0],
+            },
+            new(
+                "added-over-narrower-unique",
+                "一部の列だけが一意な列の組への追加",
+                ["code", "kind"],
+                false
+            )
+            {
+                LiveUniques =
+                [
+                    ["code"],
+                ],
+                KeptUniques = [0],
+            },
+            new(
+                "added-to-composite-unique-in-other-order",
+                "列の並びだけが違う複合の一意制約への追加",
+                ["code", "kind"],
+                true
+            )
+            {
+                LiveUniques =
+                [
+                    ["kind", "code"],
+                ],
+                KeptUniques = [0],
+            },
+            new(
+                "added-to-twin-unique-one-dropped",
+                "同じ列の一意制約 2 つの片方を外す列への追加",
+                ["code"],
+                true
+            )
+            {
+                LiveUniques =
+                [
+                    ["code"],
+                    ["code"],
+                ],
+                KeptUniques = [1],
+            },
+            new(
+                "added-to-twin-unique-both-dropped",
+                "同じ列の一意制約 2 つの両方を外す列への追加",
+                ["code"],
+                false
+            )
+            {
+                LiveUniques =
+                [
+                    ["code"],
+                    ["code"],
+                ],
+            },
+            new("added-to-moved-primary-key", "主キーから外す列への追加", ["id"], false)
+            {
+                TargetKey = ["code"],
+            },
+            new("added-to-new-table-unique", "同じ同期で作る表の一意制約への追加", ["code"], true)
+            {
+                AddedUnique = ["code"],
+                CreatesParent = true,
+            },
+            new(
+                "added-to-new-table-plain-column",
+                "同じ同期で作る表の、一意でない列への追加",
+                ["code"],
+                false
+            )
+            {
+                CreatesParent = true,
+            },
+            new("readded-after-key-moved", "主キーを別の列へ移す表への付け直し", ["id"], false)
+            {
+                TargetKey = ["code"],
+                Readded = true,
+            },
+            new(
+                "readded-after-key-moved-with-unique",
+                "主キーを別の列へ移し、一意制約が残る列への付け直し",
+                ["id"],
+                true
+            )
+            {
+                TargetKey = ["code"],
+                LiveUniques =
+                [
+                    ["id"],
+                ],
+                KeptUniques = [0],
+                Readded = true,
+            },
+            new(
+                "readded-after-key-moved-with-unique-dropped",
+                "主キーを別の列へ移し、一意制約も外す列への付け直し",
+                ["id"],
+                false
+            )
+            {
+                TargetKey = ["code"],
+                LiveUniques =
+                [
+                    ["id"],
+                ],
+                Readded = true,
+            },
+            new(
+                "readded-after-key-moved-with-unselected-unique",
+                "主キーを別の列へ移し、一意制約の追加を選ばない列への付け直し",
+                ["id"],
+                false
+            )
+            {
+                TargetKey = ["code"],
+                AddedUnique = ["id"],
+                SkipsAddedUnique = true,
+                Readded = true,
+            },
+            new("readded-after-key-widened", "主キーへ列を足す表への付け直し", ["id"], false)
+            {
+                TargetKey = ["id", "code"],
+                Readded = true,
+            },
+            new(
+                "readded-after-composite-key-widened",
+                "複合の主キーへ列を足す表への付け直し",
+                ["id", "code"],
+                false
+            )
+            {
+                LiveKey = ["id", "code"],
+                TargetKey = ["id", "code", "kind"],
+                Readded = true,
+            },
+            new(
+                "readded-after-composite-key-widened-with-unique",
+                "複合の主キーへ列を足し、同じ組の一意制約が残る表への付け直し",
+                ["id", "code"],
+                true
+            )
+            {
+                LiveKey = ["id", "code"],
+                TargetKey = ["id", "code", "kind"],
+                LiveUniques =
+                [
+                    ["id", "code"],
+                ],
+                KeptUniques = [0],
+                Readded = true,
+            },
+        ];
+
+    /// <summary>
+    /// 候補キーの証明の形 1 つの行：証明できない外部キー fk_new は、暗黙コミットの方言で、後ろに選んだ新しい外部キー fk_proven より後ろへ回る
+    /// （断られても、ほかの外部キーは付いている）。証明できれば前のまま。巻き戻る方言は証明を見ず、選んだ追加・付け直しの順に流す
+    /// </summary>
+    private static ScenarioRow<SyncPlanExpectationInput> CandidateKeyOrderRow(
+        CandidateKeyShape shape
+    )
+    {
+        const string UnderTestFirst = "AddForeignKey: *fk=fk_new*; *fk=fk_proven*";
+        const string UnderTestLast = "AddForeignKey: *fk=fk_proven*; *fk=fk_new*";
+
+        return Row(
+                $"plan-candidate-key-{shape.Id}-{(shape.Proven ? "keeps-order" : "goes-last-where-ddl-commits")}",
+                $"候補キー: {shape.Description}は、{(shape.Proven ? "参照先のキーを証明できるので後ろへ回さない" : "参照先のキーを証明できないので、暗黙コミットの方言では最後に流す")}",
+                [.. AllDialects.Where(d => d != DialectNames.Sqlite)]
+            )
+            .LiveWith(w =>
+                CandidateKeySchema(w.Live, X.IntType(w.Capability), shape, changed: false)
+            )
+            .TargetWith(w =>
+                CandidateKeySchema(w.Target, X.IntType(w.Capability), shape, changed: true)
+            )
+            .Select(items =>
+            {
+                foreach (var item in items)
+                {
+                    item.IsSelected =
+                        !shape.SkipsAddedUnique || item.Kind != SchemaDiffKind.AddUniqueConstraint;
+                }
+            })
+            .Expect(e =>
+            {
+                foreach (var dialect in AllDialects.Where(d => d != DialectNames.Sqlite))
+                {
+                    // 暗黙コミットの方言は証明できないものを最後へ回し、巻き戻る方言は付け直しを選んだ追加の後ろに置く
+                    var last = dialect is DialectNames.MySql or DialectNames.Oracle
+                        ? !shape.Proven
+                        : shape.Readded;
+                    e.For(
+                        dialect,
+                        x =>
+                            x.Sections.Count("AddForeignKey: *", 1)
+                                .Sections.Single(last ? UnderTestLast : UnderTestFirst)
+                    );
+                }
+            })
+            .Tagged(
+                RowTag.Ledger(KeyFactsItem).Except(DialectNames.Sqlite, AddsForeignKeyByRebuild)
+            );
+    }
+
+    /// <summary>外部キーを足す文の並びを見る行から、SQLite を外す理由</summary>
+    private const string AddsForeignKeyByRebuild =
+        "外部キーの追加は子の表の作り直しに畳むので、外部キーを足す文の並びが無い";
+
+    /// <summary>参照先の表 co_p・co_q と子の表 co_c に、形のとおりのキーと外部キーを置く（<paramref name="changed"/> が真で変えた後）</summary>
+    private static void CandidateKeySchema(S s, string type, CandidateKeyShape shape, bool changed)
+    {
+        s.Table("co_q", S.Pk("id", type));
+
+        if (changed || !shape.CreatesParent)
+        {
+            var key = changed ? shape.TargetKey : shape.LiveKey;
+            s.Table(
+                "co_p",
+                [
+                    .. new[] { "id", "code", "kind" }.Select(c =>
+                        key.Contains(c) ? S.Pk(c, type) : S.NotNull(c, type)
+                    ),
+                ]
+            );
+
+            for (var i = 0; i < shape.LiveUniques.Length; i++)
+            {
+                if (!changed || shape.KeptUniques.Contains(i))
+                {
+                    s.Unique("co_p", $"uq_co_{i}", shape.LiveUniques[i]);
+                }
+            }
+
+            if (changed && shape.AddedUnique is { } added)
+            {
+                s.Unique("co_p", "uq_co_added", added);
+            }
+        }
+
+        s.Table(
+            "co_c",
+            S.Pk("id", type),
+            S.Nullable("r0", type),
+            S.Nullable("r1", type),
+            S.Nullable("q", type)
         );
 
-    /// <summary>customer.code に同じ列集合の一意制約 UQ1・UQ2 を足す</summary>
-    private static void TwinCodeUniques(ExpectationSchema s)
-    {
-        s.Unique("customer", "UQ1", "code");
-        s.Unique("customer", "UQ2", "code");
+        if (changed || shape.Readded)
+        {
+            s.Fk(
+                "co_p",
+                "co_c",
+                "fk_new",
+                [.. shape.Referenced.Select((column, i) => (column, $"r{i}"))]
+            );
+        }
+
+        if (changed)
+        {
+            s.Fk("co_q", "co_c", "fk_proven", ("id", "q"));
+        }
     }
 }

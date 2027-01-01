@@ -89,17 +89,27 @@ internal sealed record SyncFailureChoices(
         IEnumerable<SchemaDiffItem> items,
         SyncPlan plan,
         SyncFailureWorld before
+    ) =>
+        Of(
+            items.Where(i =>
+                i.IsSelected && !plan.ExcludedItems.Contains(i, ReferenceEqualityComparer.Instance)
+            ),
+            before
+        );
+
+    /// <summary>選んだ項目だけから作る</summary>
+    /// <param name="selected">選んだ項目（計画が外した項目は除いて渡す）</param>
+    /// <param name="before">同期の前の状態</param>
+    public static SyncFailureChoices Of(
+        IEnumerable<SchemaDiffItem> selected,
+        SyncFailureWorld before
     )
     {
         var drops = new List<SyncFailureConstraint>();
         var adds = new List<SyncFailureConstraint>();
         var replacements = new List<(SyncFailureConstraint, SyncFailureConstraint)>();
 
-        foreach (
-            var item in items.Where(i =>
-                i.IsSelected && !plan.ExcludedItems.Contains(i, ReferenceEqualityComparer.Instance)
-            )
-        )
+        foreach (var item in selected)
         {
             switch (item.Kind)
             {

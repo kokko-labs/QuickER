@@ -53,7 +53,6 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             NormalizeTypeNotation = PostgreSqlTypeNotation.Normalize,
             SupportsOnUpdateAction = true,
             SupportsSetDefaultAction = true,
-            SetDefaultRequiresColumnDefault = false,
             SetNullRequiresNullableChildColumn = false,
             SupportsSchemaQualifiedTableNames = true,
             ChecksDefaultOnColumnTypeChange = true,

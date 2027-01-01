@@ -59,7 +59,6 @@ public sealed class SqliteProvider : IDatabaseProvider
             NormalizeTypeNotation = static type => type,
             SupportsOnUpdateAction = true,
             SupportsSetDefaultAction = true,
-            SetDefaultRequiresColumnDefault = false,
             SetNullRequiresNullableChildColumn = false,
             SupportsSchemaQualifiedTableNames = false,
             ChecksDefaultOnColumnTypeChange = false,

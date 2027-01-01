@@ -27,6 +27,10 @@ namespace QuickER.Provider.Sync.Assessment;
 /// <item>
 /// 残した外部キーに必ず断られる列の変更（DDL が暗黙コミットされる方言だけ。<see cref="Refusals.FindCertainColumnChanges"/>）。
 /// </item>
+/// <item>
+/// 残した外部キーに必ず断られる主キーの解除（索引の事実 <see cref="SyncPlanContext.IndexLeadingColumns"/> のある MySQL だけ）。前寄せは
+/// この事実を読まない（文の並びは事実の有無で変わらない）。
+/// </item>
 /// </list>
 /// <para>
 /// 作り直しが残した自分の古い側（<see cref="KeptReplacements"/>）との重なりは、ほかの理由が無いときだけ
@@ -118,6 +122,19 @@ internal static class RefusedChanges
 
                 case AddForeignKeyStep { Origin: SelectedOrigin(var item) } add:
                     AddForeignKeyRefusals(item, add, position);
+                    break;
+
+                case DropPrimaryKeyStep { Origin: SelectedOrigin(var item) } drop
+                    when PrimaryKeyHolder(drop, position) is { } holder:
+                    refused.Add(
+                        new RefusedChange
+                        {
+                            Reason = RefusedChangeReason.PrimaryKeyHeldByForeignKey,
+                            Item = item,
+                            HolderTable = SchemaDiffService.NormalizeTable(holder.Child),
+                            HolderName = liveForeignKeyNames[holder.Relationship],
+                        }
+                    );
                     break;
 
                 case AlterColumnStep alter
@@ -447,6 +464,51 @@ internal static class RefusedChanges
                     new SelectionHoldColumn(table, alter.Column.Name, alter.Column.DataType),
                 ],
             };
+        }
+
+        // 主キーを外す文を必ず断らせる外部キー。主キーの索引を親か子の端で使い、その列で始まるほかの索引が 1 本も無いものだけを答える（列の
+        // 一部だけが合う索引・前方一致の索引・式の索引も「在る」に数える。使えるかを測っていない形で、通る変更を止まると偽らないため）
+        ResolvedForeignKeyRelationship? PrimaryKeyHolder(
+            DropPrimaryKeyStep drop,
+            WalkPosition position
+        )
+        {
+            var table = SchemaNames.ToStoredForm(drop.TableName);
+
+            if (
+                facts.Context?.IndexLeadingColumns is not { } indexes
+                || !live.Tables.TryGet(table, out var owner)
+            )
+            {
+                return null;
+            }
+
+            var key = owner.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
+            return position
+                .Before.ForeignKeys.FirstOrDefault(fk =>
+                    fk.Live is not null
+                    && (
+                        NeedsKey(
+                            fk.ParentTable,
+                            [.. ForeignKeyColumnPairResolver.ParentColumns(fk.ColumnPairs)]
+                        )
+                        || NeedsKey(
+                            fk.ChildTable,
+                            [.. ForeignKeyColumnPairResolver.ChildColumns(fk.ColumnPairs)]
+                        )
+                    )
+                )
+                ?.Live;
+
+            bool NeedsKey(string end, IReadOnlyList<string> columns) =>
+                SchemaNames.AreSame(end, table)
+                && UniqueConstraintNaming.LeadsWith(key, columns)
+                && !indexes.Any(i =>
+                    SchemaNames.AreSame(i.TableName, table)
+                    && (
+                        i.ColumnName is null || columns.Contains(i.ColumnName, SchemaNames.Comparer)
+                    )
+                );
         }
 
         // その位置に在る制約の名前

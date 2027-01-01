@@ -1085,13 +1085,12 @@ internal static partial class SyncPlanExpectationRows
     /// <remarks>
     /// <para>
     /// STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY（大文字小文字を問わず・引数なし）のほかの型の列を <c>ALTER TABLE … ADD COLUMN</c>
-    /// で断る。計画はその列の追加を外して <c>AddColumnTypeRefusedByTable</c> で名指しし、ほかの表のオプションの表と受ける型は名指しせずに
-    /// 列を足す。判定を外すと STRICT の受けない型の 4 行が巻き戻りで赤になり、大文字小文字を区別すると小文字の行が、引数を許すと
-    /// <c>INT(10)</c> の行が赤になる。
+    /// で断る。計画は外さずに流し、同期は巻き戻って何も変えない。SQLite のエラーの文が、断られた表・列・型を言う。ほかの表のオプションの
+    /// 表と受ける型の列は足す。
     /// </para>
     /// <para>
-    /// 作り直しの行は、受けない型の列の追加と別の列の型の変更を選ぶ。作り直しは STRICT を落とすので列の追加も通り、計画は名指ししない
-    /// （作り直す表を見ずに外すと赤）。表のオプションの表の作り直しを単独で流す行も兼ねる（作り直しが落とす表のオプションの警告）。
+    /// 作り直しの行は、受けない型の列の追加と別の列の型の変更を選ぶ。作り直しは STRICT を落とすので列の追加も通る。
+    /// 表のオプションの表の作り直しを単独で流す行も兼ねる（作り直しが落とす表のオプションの警告）。
     /// 前後に空白のある型の表記は、DDL・同期の入口（<c>SqlTypeText</c>）が先に断ってこの判定に届かないので水準にしない。
     /// </para>
     /// </remarks>
@@ -1127,42 +1126,45 @@ internal static partial class SyncPlanExpectationRows
                 var refused = optionId == "strict" && !strictAccepts;
 
                 yield return Row(
-                        $"realdb-grid-table-option-{optionId}-add-{typeId}-column-is-{(refused ? "named" : "not-named")}",
+                        $"realdb-grid-table-option-{optionId}-add-{typeId}-column-{(refused ? "rolls-back" : "commits")}",
                         refused
-                            ? $"[Integration] SQLite 同期: 表のオプション {optionId} の表へ {type} の列を足すと断られるので、外して名指しする"
-                            : $"[Integration] SQLite 同期: 表のオプション {optionId} の表へ {type} の列を足すのは通るので、名指しせずに足す",
+                            ? $"[Integration] SQLite 同期: 表のオプション {optionId} の表へ {type} の列を足すと断られ、表・列・型を言うエラーで巻き戻る"
+                            : $"[Integration] SQLite 同期: 表のオプション {optionId} の表へ {type} の列を足すとコミットする",
                         DialectNames.Sqlite
                     )
                     .TargetFromLive(s => s["ti"].Columns.Add(S.Nullable("c", type)))
                     .Select(RealScenarios.SelectAll)
                     .OnRealDatabase(r =>
-                        r.LiveSql(tableSql)
-                            .Expect(e =>
+                        (
+                            refused
+                                ? r.LiveSql(tableSql)
+                                    .ExpectsUnwarnedFailure(
+                                        "モデルの外の物：図は表のオプションを持たず、計画は STRICT の表が列の型を限ることを知らない"
+                                    )
+                                : r.LiveSql(tableSql)
+                        ).Expect(e =>
+                        {
+                            e.Warnings.Empty();
+                            e.Excluded.Empty();
+
+                            if (refused)
+                            {
+                                e.Outcome.Exact($"failed: *unknown datatype for ti.c: \"{type}\"*");
+                                e.Unchanged();
+                            }
+                            else
                             {
                                 e.Outcome.Exact("committed");
-
-                                if (refused)
-                                {
-                                    e.Warnings.Single(
-                                        $"AddColumnTypeRefusedByTable(ti): c ({type})"
-                                    );
-                                    e.Excluded.Exact("AddColumn ti.c");
-                                    e.Unchanged();
-                                }
-                                else
-                                {
-                                    e.Warnings.Absent("AddColumnTypeRefusedByTable*");
-                                    e.Excluded.Empty();
-                                    e.After.Contains("col ti.c *");
-                                }
-                            })
+                                e.After.Contains("col ti.c *");
+                            }
+                        })
                     )
                     .Tagged(TableOptionAddedTypeTag());
             }
 
             yield return Row(
-                    $"realdb-grid-table-option-{optionId}-rebuild-with-add-datetime-column-is-not-named",
-                    $"[Integration] SQLite 同期: 表のオプション {optionId} の表を作り直す同期では、DATETIME の列の追加も作り直しが受けるので名指ししない",
+                    $"realdb-grid-table-option-{optionId}-rebuild-with-add-datetime-column-commits",
+                    $"[Integration] SQLite 同期: 表のオプション {optionId} の表を作り直す同期では、DATETIME の列の追加も作り直しが受ける",
                     DialectNames.Sqlite
                 )
                 .TargetFromLive(s =>
@@ -1176,7 +1178,6 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Outcome.Exact("committed");
-                            e.Warnings.Absent("AddColumnTypeRefusedByTable*");
                             e.Excluded.Empty();
                             e.After.Contains("col ti.c *");
 

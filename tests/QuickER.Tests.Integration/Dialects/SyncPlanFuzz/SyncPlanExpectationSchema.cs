@@ -311,6 +311,12 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                 Live.Entities,
                 Live.StoredGeneratedColumns
             ),
+            IndexLeadingColumns = SyncPlanFuzzDialect.IndexLeadingColumns(
+                Capability,
+                Live.Entities,
+                Live.Relationships,
+                Live.UnimportedIndexes
+            ),
             UnmodeledConstraintNames = SyncPlanContext
                 .FromImport(
                     new SchemaImportResult

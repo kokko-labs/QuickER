@@ -341,63 +341,8 @@ internal static partial class SyncPlanExpectationRows
                         .Sections.Absent("AddUniqueConstraint: *")
                 ),
             Row(
-                    "plan-implicit-unique-drop-warns-for-surviving-fk",
-                    "一意制約: 削除の警告は、同期で消える外部キーには出さない",
-                    DialectNames.SqlServer
-                )
-                .Live(CustomerOrdersWithUniqueId)
-                .Items(_ => [DropCustomerIdUnique()])
-                .Expect(e => e.Warnings.Count("UniqueConstraintDropMayBreakForeignKey*", 1)),
-            Row(
-                    "plan-implicit-unique-drop-does-not-warn-for-fk-that-goes-away",
-                    "一意制約: 削除の警告は、同期で消える外部キーには出さない",
-                    DialectNames.SqlServer
-                )
-                .Live(CustomerOrdersWithUniqueId)
-                .Items(w =>
-                    [
-                        DropCustomerIdUnique(),
-                        new SchemaDiffItem
-                        {
-                            Kind = SchemaDiffKind.DropTable,
-                            TableName = "orders",
-                            Entity = w.Live.Entities[1],
-                            IsSelected = true,
-                        },
-                    ]
-                )
-                .Expect(e => e.Warnings.Absent("UniqueConstraintDropMayBreakForeignKey*")),
-            // 非標準キーの外部キー（MySQL 8.0 系や restrict_fk_on_non_standard_key=OFF で作れる・8.4 の既定では作れないので実 DB の段は
-            // 持たない）：一意制約 UQ_p_ab(a, b) の先頭の列 a だけを参照する外部キーは、その一意制約に支えられる。前寄せと警告と
-            // 主キーの変更の外し直しが同じ判定（CanSupportForeignKey）を通すことを、SQL Server（先頭の列で支えない）と比べて固定する
-            Row(
-                    "plan-implicit-unique-drop-warns-for-fk-on-its-leading-columns-mysql-like",
-                    "一意制約: 削除の警告は、先頭の列を要する方言では、一意制約の先頭の列だけを参照する外部キーにも出す（前寄せと同じ判定）",
-                    DialectNames.MySql,
-                    DialectNames.SqlServer
-                )
-                .Live(PrefixReferencedUniqueSchema)
-                .Items(_ =>
-                    [I.Unique(SchemaDiffKind.DropUniqueConstraint, "p", "UQ_p_ab", ["a", "b"])]
-                )
-                .Expect(e =>
-                    e.For(
-                            DialectNames.MySql,
-                            d =>
-                                d.Warnings.Count("UniqueConstraintDropMayBreakForeignKey*", 1)
-                                    .Warnings.Single(
-                                        "UniqueConstraintDropMayBreakForeignKey(p): c.FK_c_p"
-                                    )
-                                    .Items.Absent("DropForeignKey > *")
-                        )
-                        .For(
-                            DialectNames.SqlServer,
-                            d => d.Warnings.Absent("UniqueConstraintDropMayBreakForeignKey*")
-                        )
-                ),
-            Row(
                     "plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like",
-                    "主キー変更: 外した一意制約の先頭の列を参照する外部キーは、先頭の列を要する方言では新しい主キーへ付け直す（警告を飛ばす条件と同じ判定）",
+                    "主キー変更: 外した一意制約の先頭の列を参照する外部キーは、先頭の列を要する方言では新しい主キーへ付け直す",
                     DialectNames.MySql,
                     DialectNames.SqlServer
                 )
@@ -414,8 +359,7 @@ internal static partial class SyncPlanExpectationRows
                     ];
                 })
                 .Expect(e =>
-                    e.Warnings.Absent("UniqueConstraintDropMayBreakForeignKey*")
-                        .For(
+                    e.For(
                             DialectNames.MySql,
                             d =>
                                 d.Items.Count("DropForeignKey > *", 1)
@@ -471,13 +415,6 @@ internal static partial class SyncPlanExpectationRows
                 ),
         ];
 
-    /// <summary>customer(id) ← orders(customer_id) に、customer の一意制約 UQ_customer_id(id) を足す</summary>
-    private static void CustomerOrdersWithUniqueId(ExpectationSchema s)
-    {
-        ExpectationScenarios.CustomerOrders(s);
-        s.Unique("customer", "UQ_customer_id", "id");
-    }
-
     /// <summary>
     /// 親 p(id 主キー, a, b) と一意制約 UQ_p_ab(a, b)、その先頭の列 a だけを参照する子 c.x の外部キー FK_c_p（非標準キー）
     /// </summary>
@@ -488,8 +425,4 @@ internal static partial class SyncPlanExpectationRows
         s.Table("c", S.Pk("id", "INT"), S.Nullable("x", "INT"));
         s.Fk("p", "c", "FK_c_p", ("a", "x"));
     }
-
-    /// <summary>customer の一意制約 UQ_customer_id(id) の削除の項目</summary>
-    private static SchemaDiffItem DropCustomerIdUnique() =>
-        I.Unique(SchemaDiffKind.DropUniqueConstraint, "customer", "UQ_customer_id", ["id"]);
 }

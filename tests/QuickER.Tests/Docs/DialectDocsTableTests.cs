@@ -954,14 +954,11 @@ public sealed class DialectDocsTableTests
 
                 if (capabilities.SupportsSetDefaultAction)
                 {
-                    (row[2] != Yes)
-                        .Should()
-                        .Be(
-                            capabilities.SetDefaultRequiresColumnDefault,
-                            where + "の SET DEFAULT の括弧"
-                        );
+                    // NOT NULL の子の列に DEFAULT 制約が無いと断る方言は、SQL Server だけ（実 DB の行が確かめる事実）
+                    var requiresDefault = provider.Name == DialectNames.SqlServer;
+                    (row[2] != Yes).Should().Be(requiresDefault, where + "の SET DEFAULT の括弧");
 
-                    if (capabilities.SetDefaultRequiresColumnDefault)
+                    if (requiresDefault)
                     {
                         row[2].Should().Contain(ja ? "DEFAULT 制約" : "DEFAULT constraint", where);
                     }

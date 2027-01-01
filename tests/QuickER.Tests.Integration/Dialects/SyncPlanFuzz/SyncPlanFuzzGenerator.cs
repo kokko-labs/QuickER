@@ -2427,8 +2427,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
     /// 変える方言だけ）
     /// </summary>
     /// <remarks>
-    /// 図は既定値を持たないので、SET DEFAULT の子の列は既定値が無い。計画は列の DEFAULT 制約を要る方言
-    /// （<see cref="SyncDialectCapabilities.SetDefaultRequiresColumnDefault"/>＝SQL Server）で警告し、SET DEFAULT を持たない方言は
+    /// 図は既定値を持たないので、SET DEFAULT の子の列は既定値が無い。列の DEFAULT 制約を要る方言
+    /// （<see cref="SyncPlanFuzzDialect.RefusesSetDefaultOnNotNullColumnWithoutDefault"/>＝SQL Server）は断り、SET DEFAULT を持たない方言は
     /// 実効値（NO ACTION）へ畳む。SQL Server は参照アクションを変えない方言なので、網羅の行（手で書いた行）が受け持つ。
     /// </remarks>
     private void SetDefaultOnNotNullChild(

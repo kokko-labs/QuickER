@@ -1172,17 +1172,6 @@ public static class UnsupportedCoverage
         ),
         (
             UnsupportedDefinitionKind.SetDefaultReferentialAction,
-            UnsupportedFeature.Sync,
-            DialectNames.SqlServer,
-            [
-                "SyncPlanExpectationRows:plan-set-default-on-not-null-child-warns-only-where-declared",
-                "SyncPlanExpectationRows:plan-set-default-on-nullable-child-does-not-warn",
-                "SyncPlanExpectationRows:plan-alter-foreign-key-to-set-default-on-not-null-child-warns-only-where-declared",
-                "SyncPlanExpectationRows:realdb-fk-set-default-on-not-null-*",
-            ]
-        ),
-        (
-            UnsupportedDefinitionKind.SetDefaultReferentialAction,
             UnsupportedFeature.Ddl,
             DialectNames.MySql,
             ["DialectDdlRows:ddl-fk-set-default-omitted-with-note-mysql"]
@@ -1353,16 +1342,6 @@ public static class UnsupportedCoverage
             UnsupportedFeature.Sync,
             null,
             ["SyncPlanExpectationRows:plan-type-mismatch-one-side-warns-and-does-not-inject-*"]
-        ),
-        (
-            UnsupportedDefinitionKind.ForeignKeyNotOnCandidateKey,
-            UnsupportedFeature.Sync,
-            null,
-            [
-                "SyncPlanExpectationRows:plan-candidate-key-add-fk-*",
-                "SyncPlanExpectationRows:plan-alter-pk-referenced-column-leaves-pk-warns-candidate-key-loss",
-                "SyncPlanExpectationRows:plan-uq-drop-on-referenced-column-warns-fk-break",
-            ]
         ),
         (
             UnsupportedDefinitionKind.ForeignKeyNotOnCandidateKey,

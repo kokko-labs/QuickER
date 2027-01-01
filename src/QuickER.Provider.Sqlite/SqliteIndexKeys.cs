@@ -62,7 +62,12 @@ internal sealed class SqliteIndexKeys
     /// <summary>DB の索引のキーを読む</summary>
     /// <param name="conn">取込の接続（利用者の DB。読むだけ）</param>
     /// <param name="commandTimeoutSeconds">カタログ照会 1 本ごとの実行タイムアウト（秒）</param>
-    public static SqliteIndexKeys Load(SqliteConnection conn, int commandTimeoutSeconds)
+    /// <param name="tran">接続のトランザクション（取込は使わない）</param>
+    public static SqliteIndexKeys Load(
+        SqliteConnection conn,
+        int commandTimeoutSeconds,
+        SqliteTransaction? tran = null
+    )
     {
         var keys = new List<SqliteIndexKey>();
         List<SqliteIndexKeyColumn>? columns = null;
@@ -76,7 +81,8 @@ internal sealed class SqliteIndexKeys
             WHERE m.type = 'table' AND x.key = 1
             ORDER BY m.name, l.seq, x.seqno;
             """,
-            commandTimeoutSeconds
+            commandTimeoutSeconds,
+            tran
         );
         using var reader = cmd.ExecuteReader();
 

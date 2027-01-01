@@ -97,12 +97,6 @@ public sealed class SyncPlanFuzzOracleTests
         SecondUniqueColumns = ["id"],
     };
 
-    private static readonly SyncPlanWarning OwnWarning = new(
-        SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey,
-        "c",
-        "fk_c_p"
-    );
-
     /// <summary>主キーが一意制約 uq_p（code）を置き換えると計画が名指しした警告（製品の文の形＝「名前 (列, …)」）</summary>
     private static readonly SyncPlanWarning ReplacedByPrimaryKey = new(
         SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey,
@@ -449,25 +443,26 @@ public sealed class SyncPlanFuzzOracleTests
                 [],
                 Before: CompositeLive
             ),
-            // 例外：候補キーを証明できないと警告した外部キー自身の消失は受け入れる（作り直しに重なれば注として数える）
+            // 例外：同期の後に参照先のキーを失う外部キー自身の消失は受け入れる（作り直しに重なれば注として数える）
             new Case(
-                "warned-rebuild-own-failure-is-a-note",
+                "key-losing-rebuild-own-failure-is-a-note",
                 Live with
                 {
                     CpOnDelete = ForeignKeyReferentialAction.Cascade,
+                    PrimaryKey = ["id", "code"],
                 },
-                [SchemaDiffKind.AlterForeignKey],
+                [SchemaDiffKind.AlterForeignKey, SchemaDiffKind.AlterPrimaryKey],
                 Live with
                 {
                     CpPresent = false,
                 },
                 [],
                 [$"{SyncPlanFuzzRunner.WarnedAlterForeignKeyNote}:own-failure"],
-                OwnWarning,
-                "Missing unique key for constraint 'fk_c_p'"
+                Error: "Missing unique key for constraint 'fk_c_p'"
             ),
+            // 参照先のキーが同期の後にも在るなら、断られたのは文の並びのせいなので違反
             new Case(
-                "warned-rebuild-collateral-is-a-note",
+                "key-keeping-rebuild-is-a-violation",
                 Live with
                 {
                     CpOnDelete = ForeignKeyReferentialAction.Cascade,
@@ -477,10 +472,25 @@ public sealed class SyncPlanFuzzOracleTests
                 {
                     CpPresent = false,
                 },
+                [2],
+                [],
+                Error: "Missing unique key for constraint 'fk_c_p'"
+            ),
+            new Case(
+                "key-losing-rebuild-collateral-is-a-note",
+                Live with
+                {
+                    CpOnDelete = ForeignKeyReferentialAction.Cascade,
+                    PrimaryKey = ["id", "code"],
+                },
+                [SchemaDiffKind.AlterForeignKey, SchemaDiffKind.AlterPrimaryKey],
+                Live with
+                {
+                    CpPresent = false,
+                },
                 [],
                 [$"{SyncPlanFuzzRunner.WarnedAlterForeignKeyNote}:collateral"],
-                OwnWarning,
-                "Missing unique key for constraint 'fk_other'"
+                Error: "Missing unique key for constraint 'fk_other'"
             ),
             // 例外：流す前の知らせが名指しした制約の消失は受け入れる（注として数える）。名指ししていない制約の消失は違反
             new Case(
@@ -1083,7 +1093,8 @@ public sealed class SyncPlanFuzzOracleTests
         string? Refused = null,
         string? Declared = null,
         string? Preceding = null,
-        string ForeignKeyParent = "p"
+        string ForeignKeyParent = "p",
+        bool? KeyFact = null
     )
     {
         /// <inheritdoc/>
@@ -1189,12 +1200,12 @@ public sealed class SyncPlanFuzzOracleTests
             ),
             // 計画の警告：種類が合い、外部キーの追加では名前まで合うものだけ
             new(
-                "key-drop-with-its-warning",
+                "key-drop-with-its-key-fact",
                 DialectNames.MySql,
                 dropPrimaryKey,
                 neededIndex,
-                "Named",
-                Warning: "UniqueConstraintDropMayBreakForeignKey|uq_p (id)"
+                "KeyFact",
+                KeyFact: true
             ),
             new(
                 "key-drop-with-unrelated-warning-is-unexplained",
@@ -1205,20 +1216,20 @@ public sealed class SyncPlanFuzzOracleTests
                 Warning: "DefaultOnColumnTypeKindChange|x"
             ),
             new(
-                "foreign-key-add-with-its-warning",
+                "foreign-key-add-with-its-key-fact",
                 DialectNames.MySql,
                 addForeignKey,
                 "Failed to add the foreign key constraint. Missing unique key for constraint 'fk_c'",
-                "Named",
-                Warning: "ForeignKeyNotOnCandidateKey|fk_c"
+                "KeyFact",
+                KeyFact: true
             ),
             new(
-                "foreign-key-add-with-warning-about-another-key-is-unexplained",
+                "foreign-key-add-refuted-by-the-key-fact-is-unexplained",
                 DialectNames.MySql,
                 addForeignKey,
                 "Failed to add the foreign key constraint. Missing unique key for constraint 'fk_c'",
                 null,
-                Warning: "ForeignKeyNotOnCandidateKey|fk_c2"
+                KeyFact: false
             ),
             // 計画の名指し：理由の種類が合い、付ける文ではその表か相手の表のものだけ
             new(
@@ -1369,6 +1380,71 @@ public sealed class SyncPlanFuzzOracleTests
                 "Incorrect date value: '0000-00-00' for column 'd' at row 1",
                 null
             ),
+            // まとめて巻き戻る方言：エラーが名指しする制約か表のものだけ
+            new(
+                "rolled-back-duplicate-name-named-for-this-constraint",
+                DialectNames.PostgreSql,
+                "",
+                "42710: constraint \"fk_c\" for relation \"c\" already exists",
+                "Named",
+                Refused: "NameHeld|c|"
+            ),
+            new(
+                "rolled-back-duplicate-name-named-for-another-constraint-is-unexplained",
+                DialectNames.PostgreSql,
+                "",
+                "42710: constraint \"fk_x\" for relation \"c\" already exists",
+                null,
+                Refused: "NameHeld|c|"
+            ),
+            new(
+                "rolled-back-nullable-column-in-primary-key-named-for-the-table",
+                DialectNames.SqlServer,
+                "",
+                "Cannot define PRIMARY KEY constraint on nullable column in table 'c'.",
+                "Named",
+                Refused: "ComputedColumnInPrimaryKey|c||PK_c|AlterPrimaryKey"
+            ),
+            new(
+                "rolled-back-key-drop-kept-by-the-warned-foreign-key",
+                DialectNames.PostgreSql,
+                "",
+                "2BP01: cannot drop constraint PK_p on table p because other objects depend on it",
+                "Named",
+                Warning: "ForeignKeyColumnTypeMismatch|fk_c"
+            ),
+            new(
+                "rolled-back-key-drop-kept-by-the-warned-set-null-foreign-key",
+                DialectNames.SqlServer,
+                "",
+                "The constraint 'PK_p' is being referenced by table 'c', foreign key constraint 'fk_c'.",
+                "Named",
+                Warning: "SetNullOnNotNullColumn|fk_c (x)"
+            ),
+            new(
+                "rolled-back-key-drop-kept-by-another-foreign-key-is-unexplained",
+                DialectNames.SqlServer,
+                "",
+                "The constraint 'PK_q' is being referenced by table 'c', foreign key constraint 'fk_d'.",
+                null,
+                Warning: "SetNullOnNotNullColumn|fk_c (x)"
+            ),
+            new(
+                "rolled-back-key-drop-of-another-table-is-unexplained",
+                DialectNames.PostgreSql,
+                "",
+                "2BP01: cannot drop constraint PK_q on table q because other objects depend on it",
+                null,
+                Warning: "ForeignKeyColumnTypeMismatch|fk_c"
+            ),
+            new(
+                "rolled-back-unlisted-error-with-a-warning-is-unexplained",
+                DialectNames.SqlServer,
+                "",
+                "Incorrect syntax near 'fk_c'.",
+                null,
+                Warning: "ForeignKeyColumnTypeMismatch|fk_c"
+            ),
             // ケースの宣言は、知らせに依らない
             new(
                 "declared-statement-without-notice",
@@ -1451,7 +1527,8 @@ public sealed class SyncPlanFuzzOracleTests
                             declared.Length > 3 ? declared[3] : null
                         ),
                     ],
-                Before(c.ForeignKeyParent)
+                Before(c.ForeignKeyParent),
+                c.KeyFact is { } explained ? new SyncKeyVerdict(explained, "fk_c") : null
             )
             ?.ToString();
         source.Should().Be(c.Expected, c.Name);
@@ -2183,11 +2260,13 @@ public sealed class SyncPlanFuzzOracleTests
             new SchemaSyncBatchResult(1, "ALTER TABLE `c` ADD CONSTRAINT …;", false, c.Error)
         );
 
+        var plan = new SyncPlan { Warnings = c.Warning is null ? [] : [c.Warning] };
         var (violations, notes) = SyncPlanFuzzRunner.FailedSyncConstraintLosses(
             before,
             Build(c.Failed),
             selected,
-            new SyncPlan { Warnings = c.Warning is null ? [] : [c.Warning] },
+            plan,
+            SyncKeyFacts.Of(DialectNames.MySql, before, selected, plan, capabilities),
             capabilities,
             result,
             (c.Noticed ?? []).ToHashSet(StringComparer.Ordinal),
@@ -3537,7 +3616,7 @@ public sealed class SyncPlanFuzzOracleTests
 
         verdict.PredictedFailure.Should().NotBeNull(c.Name);
         verdict
-            .Violations.Any(v => v.Contains("no warning predicts", StringComparison.Ordinal))
+            .Violations.Any(v => v.Contains("nothing explains", StringComparison.Ordinal))
             .Should()
             .Be(c.Unpredicted, $"{c.Name}: {string.Join(" / ", verdict.Violations)}");
         verdict
@@ -4721,7 +4800,7 @@ public sealed class SyncPlanFuzzOracleTests
     )]
     [InlineData(
         "other-predicting-warning-is-not-judged",
-        "ForeignKeyColumnTypeMismatch,ForeignKeyNotOnCandidateKey",
+        "ForeignKeyColumnTypeMismatch,SetNullOnNotNullColumn",
         "varchar(30)",
         false,
         false,
@@ -4754,7 +4833,7 @@ public sealed class SyncPlanFuzzOracleTests
     // 4PE2：ほかの予告の警告と一緒に出る前寄せ（予告の警告が型の食い違いだけではない）でも、前寄せした列が変われば違反
     [InlineData(
         "moved-first-changed-with-other-predicting-warning-is-a-violation",
-        "ForeignKeyColumnTypeMismatch,ForeignKeyNotOnCandidateKey",
+        "ForeignKeyColumnTypeMismatch,SetNullOnNotNullColumn",
         "varchar(30)",
         true,
         false,
@@ -4778,7 +4857,7 @@ public sealed class SyncPlanFuzzOracleTests
     )]
     [InlineData(
         "moved-first-kept-is-fine",
-        "ForeignKeyColumnTypeMismatch,ForeignKeyNotOnCandidateKey",
+        "ForeignKeyColumnTypeMismatch,SetNullOnNotNullColumn",
         "varchar(20)",
         true,
         false,

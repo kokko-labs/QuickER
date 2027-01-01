@@ -589,9 +589,8 @@ Where the table shows an action is missing or not applied, the diff compares it 
 MySQL (InnoDB) accepts `SET DEFAULT` in `ON DELETE` and `ON UPDATE` but does not apply it: deleting the parent row fails, as with `NO ACTION`.
 SQL Server cannot create a `SET DEFAULT` foreign key when a NOT NULL referencing column has no DEFAULT constraint (error 1762).
 The diagram does not carry column defaults, so the DDL adds a comment before such a foreign key.
-The sync names such foreign keys in the confirmation dialog: those it adds or recreates, and those it drops and re-adds around another change (making the referencing column NOT NULL, for example).
-A referencing column that has a DEFAULT constraint in the database is not named, because the database accepts the foreign key.
-Naming does not stop the sync.
+The sync does not warn about such a foreign key beforehand.
+If the column has a DEFAULT constraint in the database, the foreign key is created; if not, the sync stops and the whole script rolls back.
 A `SET NULL` foreign key on a NOT NULL referencing column cannot set the column to NULL.
 SQL Server and MySQL refuse to create it (errors 1761 and 1830).
 Adding such a foreign key is unselected at first, and if you select it, the dialog tells you that the sync will stop (see [Changes the database does not accept](#changes-the-database-does-not-accept)).
@@ -789,6 +788,12 @@ Besides the additions above (except those that only may refuse rows), these chan
 - A change that creates a second constraint with a name the diagram uses twice (selected at first, because only fixing the diagram helps; see [Tables and columns with the same name](#tables-and-columns-with-the-same-name))
 - A change that puts in a primary key a computed column the database cannot have there (see [Primary key sync](#primary-key-sync))
 - On MySQL and Oracle, a column change that a foreign key kept by the sync blocks
+- On MySQL, a change that drops a primary key referenced by a foreign key kept by the sync, when the database has no other index that can take its place.
+  When another index starts with a primary key column, or an expression index exists, QuickER cannot tell beforehand whether the database refuses the change, so it is not listed even if it is refused
+
+Changes that are not listed can be refused too.
+Examples are adding a foreign key whose referenced columns are not exactly the primary key or a unique constraint, and dropping a unique constraint used by a foreign key that the sync keeps.
+What happens then is the same as when you run a listed change, described below.
 
 When selecting other changes as well would make it go through, those changes are named too.
 For a very large diff they are not named, because finding them takes too long.
@@ -799,7 +804,8 @@ The list only informs you, so you can still run or save the script.
 - On MySQL and Oracle, changes made before the sync stops stay in the database.
   A foreign key addition that will be refused is therefore placed after the other foreign key additions, and any other refused change is placed first in the script.
   When the new side of a recreated constraint will be refused, the old constraint is not dropped
-- SQLite rebuilds the table to add constraints, so nothing is listed
+- SQLite rebuilds the table to add constraints, so nothing is listed.
+  If a change is refused, the whole script rolls back
 
 For some pairs of types QuickER cannot tell in advance whether the database accepts them (`cidr` and `inet` on PostgreSQL, for example).
 Adding such a foreign key is selected at first, and the confirmation before running says that it may be refused.
@@ -1087,11 +1093,12 @@ The other foreign keys are still dropped and re-added as usual, so the script co
 Where the table above says DDL is committed implicitly, the change that the remaining foreign key refuses is placed first in the script, so the sync fails before anything is dropped.
 A column change that the database accepts with the foreign key in place is not placed first.
 A foreign key re-created with another referenced table or other column pairs is refused when rows hold values that the new parent does not have.
-If the referenced columns of a foreign key that the sync re-creates (around a primary key change, a column change or a dropped index) are not exactly the primary key or a unique constraint after the sync, the confirmation dialog warns that re-creating those foreign keys may fail.
-Such a failure rolls the whole script back, or, where the table above says so, leaves the warned foreign key dropped (partially applied); those re-creations run after every other foreign key addition, so no other foreign key is left dropped.
-The same warning appears when a foreign key you add or change refers to columns that are not exactly a primary key or a unique constraint after the sync.
-Such a foreign key is written in the diagram's order, because there is no key to follow.
-Only the set of referenced columns is compared, so a different column order alone is never warned about: where the table above says the referencing columns must follow the order of the referenced key, the sync writes them in that order.
+The database refuses a foreign key that the sync re-adds, adds or changes when its referenced columns are not exactly the primary key or a unique constraint after the sync.
+The confirmation dialog does not warn about this beforehand.
+The whole script then rolls back, or, where the table above says so, foreign keys dropped earlier can stay dropped (see [The notice of constraints a sync removes](#the-notice-of-constraints-a-sync-removes)).
+Such foreign keys run after every other foreign key addition, so no other foreign key is left dropped.
+They are written in the diagram's column order, because there is no key to follow.
+Only the set of referenced columns is compared, so a different column order alone is not refused: where the table above says the referencing columns must follow the order of the referenced key, the sync writes them in that order.
 
 ### Description sync
 
@@ -1200,15 +1207,13 @@ The rebuild runs inside a transaction, and before committing it checks foreign-k
 SQLite does not check foreign keys by default, so databases that hold child rows without a parent are common, and violations that existed before the sync do not make it fail.
 The check runs per child table (`PRAGMA foreign_key_check(table)`), because the database-wide check fails as a whole when any foreign key references a parent column that is not unique or does not exist ("foreign key mismatch").
 The check of a child table also fails when the parent's key (primary key, unique constraint or unique index) uses a collation the application registered outside the database, because QuickER's connection does not have that collation ("no such collation sequence").
-A child table whose check already fails before the sync is left out of the comparison, so new violations of its other foreign keys are not caught.
-Adding such a foreign key to a child table that could be checked before would make the check fail afterwards and roll the sync back, so that foreign key is left out of the script, and the confirmation names it together with the parent key it references.
-A table that the sync would add with such a foreign key is left out as a whole, together with the changes that need that table.
-The foreign key is left out also when the same sync rebuilds the parent table.
-A child table that already has such a foreign key cannot be checked before the sync either, so a foreign key added to it is not left out.
-SQLite also cannot check a foreign key when the only unique index on the parent columns uses a collation other than the default of its column, even a built-in one ("foreign key mismatch"), so such a foreign key is left out in the same way.
-When the same columns have another key the check can use (an integer primary key, or a key with the default collation of its columns), SQLite checks with that key, so the foreign key is not left out.
-To add the foreign key, change the parent key in the database to use the default collation of its column, with a built-in collation as that default, then import again.
-When the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
+SQLite also cannot check a foreign key when the only unique index on the parent columns uses a collation other than the default of its column, even a built-in one ("foreign key mismatch").
+If the sync adds such a foreign key, or moves the parent's key off the referenced columns, the check after the sync fails, so the sync rolls back and names the child table.
+For a child table whose check already fails before the sync, QuickER instead compares, before and after the sync, whether each foreign key has a key to refer to.
+Such a key is an integer primary key, or a primary key, unique constraint or unique index on exactly the referenced columns in which every column uses its default collation.
+If the sync adds to the foreign keys without such a key, it rolls back and names them.
+Rows without a parent in that child table are not caught, whether they were there before or the sync created them.
+To add a foreign key that was rolled back, change the parent key in the database to use the default collation of its column, with a built-in collation as that default, then import again.
 The sync script does not contain the database-wide check; if you run the script by hand (see [Saving the SQL and applying it by hand](#saving-the-sql-and-applying-it-by-hand)), check each child table with `PRAGMA foreign_key_check(table);` afterwards.
 A view that refers to a rebuilt table does not stop the rebuild, and it keeps pointing at the rebuilt table (`PRAGMA legacy_alter_table` is turned on for the duration).
 A change that would leave a view unreadable is left out of the script beforehand (see below).
@@ -1244,7 +1249,8 @@ To make the loss visible, QuickER reads the live `CREATE TABLE` statement of eve
 If the table needs those attributes, re-apply them yourself after the sync, or run the change as hand-written SQL.
 A table that depends on `WITHOUT ROWID` or `STRICT` comes back as an ordinary rowid, non-strict table, so do not sync it through a rebuild; apply the change as hand-written SQL instead.
 Adding a column to a `STRICT` table does not rebuild it, and SQLite refuses the column unless its declared type is `INT`, `INTEGER`, `REAL`, `TEXT`, `BLOB` or `ANY` (in any case, without arguments; `INT(10)` is refused).
-Such an addition is left out of the script, and the confirmation names the table, the column and its type; change the column's type in the diagram to one of those types to add it.
+Adding any other column stops the sync and rolls it back.
+To add it, change the column's type in the diagram to one of those types.
 When another selected change rebuilds the same table, the rebuild adds the column, because it creates the table without `STRICT`.
 `NOT DEFERRABLE` and `DEFERRABLE INITIALLY IMMEDIATE` check immediately, the same as the default, so losing them changes nothing and they are not listed.
 

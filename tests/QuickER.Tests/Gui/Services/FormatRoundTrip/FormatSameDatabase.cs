@@ -65,7 +65,7 @@ internal static class FormatSameDatabase
     /// </para>
     /// <list type="bullet">
     /// <item>ON DELETE の CASCADE と SET NULL：5 方言の <c>DdlToImport_RoundTrips</c>。</item>
-    /// <item>SQL Server：ON DELETE SET DEFAULT は <c>realdb-fk-set-default-on-not-null-with-default-commits-without-warning</c>、ON UPDATE SET DEFAULT は <c>realdb-script-add-fk-named-with-referential-actions</c>。ON UPDATE の CASCADE と SET NULL は未確認。</item>
+    /// <item>SQL Server：ON DELETE SET DEFAULT は <c>realdb-fk-set-default-on-not-null-with-default-commits</c>、ON UPDATE SET DEFAULT は <c>realdb-script-add-fk-named-with-referential-actions</c>。ON UPDATE の CASCADE と SET NULL は未確認。</item>
     /// <item>PostgreSQL：ON UPDATE SET DEFAULT は <c>realdb-pg-script-add-fk-named-with-referential-actions</c>。ON DELETE SET DEFAULT と、ON UPDATE の CASCADE と SET NULL は未確認。</item>
     /// <item>MySQL：ON UPDATE の SET NULL は <c>realdb-mysql-script-add-fk-named-with-referential-actions</c>、CASCADE は <c>realdb-mysql-script-add-fk-set-default-omitted-on-delete</c>。SET DEFAULT が DB に入らないことは <c>realdb-mysql-set-default-is-omitted-and-leaves-no-fk-diff</c>。</item>
     /// <item>Oracle：ON UPDATE が入らないことは <c>realdb-oracle-script-add-fk-on-update-omitted-with-note</c>、ON DELETE SET DEFAULT が入らないことは <c>realdb-oracle-script-add-fk-on-delete-set-default-omitted-with-note</c>。</item>
