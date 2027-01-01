@@ -22,8 +22,10 @@ internal static class TableRegistry
                 Runtime + "UserTriggerSqlServerGrid.cs",
                 Runtime + "UserTriggerSqlServerGridCauses.cs",
                 Runtime + "UserTriggerSqlServerGridNotGenerated.cs",
+                Runtime + "UserTriggerSqlServerGridRestored.cs",
                 Runtime + "UserTriggerSqlServerGridRuntimeTests.cs",
                 Runtime + "UserTriggerSqlServerGridWorld.cs",
+                Runtime + "OuterScope.cs",
             ],
             [
                 "src/QuickER.Runtime",

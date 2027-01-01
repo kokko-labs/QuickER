@@ -91,6 +91,25 @@ public static class BackendParityKnownDifferences
     /// <summary>既知の違いの一覧（決まった形のシナリオ）</summary>
     public static IReadOnlyList<KnownEntry> All { get; } =
     [
+        // EF Core の SQLite は、外のトランザクションがあるだけで接続を断る（ほかの実装先は、加わらずに書く）
+        .. new (string Write, string[] Aspects)[]
+        {
+            ("save", [.. AllSaveAspects, "hooks-before", "deleted", "expect"]),
+            ("insert", ["outcome", "state", "expect"]),
+            ("update", ["outcome", "expect"]),
+            ("delete", ["outcome", "state", "expect"]),
+            ("bulk-insert", ["outcome", "state"]),
+        }.SelectMany(row =>
+            row.Aspects.Select(aspect =>
+                Pending(
+                    BackendParityScenarios.OuterTransactionName(row.Write),
+                    EfCore,
+                    aspect,
+                    "outer-transaction-not-enlisting-efcore",
+                    SaveRedesignSlice
+                )
+            )
+        ),
         // F4 の決定で残した差（受容・直さない）: 外した子への参照を持ったまま、その子を直接もう一度保存すると、QuickER 版・
         // インメモリ・リモートは 0 行の削除を黙認し、EF Core は行なしとして NotFound にする（「行なし削除」の既知の非対称）
         // 同じ差を、EF Core 単独で生成したサーバーのリモートも持つ（サーバーの EF Core 版 Repository の振る舞い）
@@ -289,6 +308,51 @@ public static class BackendParityKnownDifferences
                 )
             )
         ),
+        // Before が子を外すか、ほかの親へ移した保存（直す区切りはグラフ保存の作り直しの EF Core の分）: EF Core は、フックが変えた
+        // コレクションを自分の控えで読む。外した子を書いて元のコレクションへ戻し、移した子はフックを呼ばずに書いて Added のまま残す
+        .. new (string Scenario, ParityBackendKind Backend, string[] Aspects)[]
+        {
+            (
+                BackendParityScenarios.HookTakesLineOutName,
+                EfCore,
+                ["outcome", "state", "slots", "hooks-before", "hooks-after", "expect"]
+            ),
+            (
+                BackendParityScenarios.HookTakesLineOutName,
+                RemoteEfCoreOnly,
+                ["outcome", "state", "hooks-before", "hooks-after", "expect"]
+            ),
+            (
+                BackendParityScenarios.HookMovesLineName,
+                EfCore,
+                ["slots", "hooks-before", "hooks-after", "expect"]
+            ),
+            (
+                BackendParityScenarios.HookMovesLineName,
+                RemoteEfCoreOnly,
+                ["hooks-before", "hooks-after", "expect"]
+            ),
+        }.SelectMany(row =>
+            row.Aspects.Select(aspect =>
+                Pending(row.Scenario, row.Backend, aspect, "GS3-3", SaveRedesignSlice)
+            )
+        ),
+        // サーバーの Before が子を外すか、ほかの親へ移した保存（受容・直さない）: 応答は行の値と状態を運び、コレクションの中身は運ばない
+        .. new[]
+        {
+            BackendParityScenarios.HookTakesLineOutName,
+            BackendParityScenarios.HookMovesLineName,
+        }.SelectMany(scenario =>
+            new[] { Remote, RemoteEfCoreOnly }.Select(backend =>
+                Accepted(
+                    scenario,
+                    backend,
+                    "slots",
+                    "リモートのコレクション",
+                    RemoteCollectionReason
+                )
+            )
+        ),
         // 自分の削除の連鎖で消えた行（直す区切りは EF Core の保存の 2 回目）: 明細の削除のトリガーが兄弟の明細を消すと、
         // EF Core は兄弟の DELETE が 0 件なのを DbUpdateConcurrencyException で知らせ、全件必須でなくても NotFound の競合になる
         // （実測：どちらの行も SaveConflictException reason=NotFound key=101。QuickER 版とインメモリは消して rows=1）
@@ -450,6 +514,9 @@ public static class BackendParityKnownDifferences
         "インメモリはグラフ保存を保存が残す状態で一意制約を判定する（docs のインメモリの実 DB との既知の違いの UNIQUE の項）";
     private const string NewRowAboveReleaserEfCoreReason =
         "EF Core は新しい親と下の行の手放す一意な値の受け渡しを循環として InvalidOperationException で断る（docs のグラフ保存の書く順）";
+
+    private const string RemoteCollectionReason =
+        "サーバーの Save フックがコレクションへ足した・外した行は、応答が運ばないので手元のグラフに出ない（docs/code-generation-remote.md の保存の応答）";
 
     private const string InverseIncludeEfCoreReason =
         "EF Core の追跡しないクエリは、直前のナビゲーションの逆向きを辿る ThenInclude を循環として断る（docs の Include の節）";

@@ -44,7 +44,7 @@
   - エンドポイント不一致時は「隠す＋フックなし」の安全側既定にする。
 - 500 の詳細非公開スイッチも同じメタデータに乗る。ハンドラの署名は変えず、同一プロセスの複数グループが独立する。
 - 500 を書く分類の catch は共通ヘルパー `WriteServerErrorAsync(context, ex)`（ログ→フック→本文の 3 手順を 1 箇所へ）を呼ぶだけにする。500 のフックの例外は隔離して別の 1 件として記録し、本文は必ず書く。
-- 400/409/422 はスイッチの影響を受けない。400/409/422 ではログも `OnServerError` も呼ばない（両者は 500 専用）。
+- 400/409/422 はスイッチの影響を受けない。400/409/422 ではログも `OnServerError` も呼ばない（両者は 500 専用）。例外は、理由を伏せて返す保存の断り（422 の `SaveRefused`）で、警告のログだけを書く（→ `src/QuickER.Runtime.AspNetCore/CLAUDE.client.md`）。
 - 応答書き込みは共通ヘルパー `WriteErrorAsync(context, statusCode, type, message, conflict?, correlationId?)` へ集約する。
 - ガード：`RemoteTransportRemoteAdoSqliteErrorDetailRuntimeTests`（500 の非公開/透過・相関 ID のログ突き合わせ・400/409 の対照・旧ボディ退化・バイナリ経路）。
 

@@ -66,7 +66,43 @@ internal static partial class ParityRows
                         ),
                     ]
             ),
+            SaveHookHistoryExample("save-hook-history-example-en", GraphSaveDocs.English),
+            SaveHookHistoryExample("save-hook-history-example-ja", GraphSaveDocs.Japanese),
         ];
+
+    /// <summary>docs の Save フックの履歴の例の照合（正本はテストが動かすフック）</summary>
+    private static ParityRow SaveHookHistoryExample(string id, string file) =>
+        new(
+            id,
+            $"{file} の履歴の例（DocumentHistoryHook）は、テストが実際に保存して確かめるフックと同じコード"
+                + "（コメントと空白は比べない。docs だけを直すと、確かめていないコードを利用者が写す）",
+            ParityCompare.Sequence,
+            () =>
+                HistoryExampleCode(
+                    "tests/QuickER.Tests.Integration/GeneratedRuntime/DocumentHistoryHook.cs"
+                ),
+            () => HistoryExampleCode(file)
+        )
+        {
+            MinimumCanon = 10,
+        };
+
+    /// <summary>ファイルの中の <c>DocumentHistoryHook</c> の宣言から最後（docs はコードブロックの終わり）までの文（コメントと空白を除く）</summary>
+    private static IReadOnlyList<string> HistoryExampleCode(string file)
+    {
+        var lines = File.ReadLines(Path.Combine(LicenseDocumentParityTests.Root, file))
+            .SkipWhile(line =>
+                !line.StartsWith(
+                    "public sealed class DocumentHistoryHook(",
+                    StringComparison.Ordinal
+                )
+            )
+            .TakeWhile(line => !line.StartsWith("```", StringComparison.Ordinal))
+            .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal));
+        var code = string.Concat(lines.SelectMany(line => line).Where(c => !char.IsWhiteSpace(c)));
+
+        return code.Split([';', '{', '}'], StringSplitOptions.RemoveEmptyEntries);
+    }
 
     /// <summary>LICENSING の MIT 行の照合（正本は MIT で公開する公開パッケージ）</summary>
     private static ParityRow LicensingMitRow(string id, string fileName) =>

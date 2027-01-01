@@ -32,7 +32,21 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     /// <summary>今わかっている違い（範囲は <see cref="BackendParitySqlServerSaveDimensions.RandomScope"/>・署名は「実装先-differs」）</summary>
     private static readonly KnownFailureSet RandomSaveKnownSet = new(
         "BackendParity.sqlserver-saves",
-        []
+        [
+            new(
+                "EF Core 版は、もう無い kit が取るはずだった code を部品が指すと、無いことを報告する前に外部キーに断られる",
+                KnownKind.Pending,
+                SaveRedesignSlice,
+                null,
+                BackendParitySqlServerSaveDimensions.RandomScope,
+                KnownMatch.Predicate,
+                Predicate: failure =>
+                    failure.Source is BackendParitySqlServerSaveComparison.SaveDifference difference
+                    && BackendParitySqlServerSaveComparison.HidesGoneTaker(difference),
+                RandomSeeds: true,
+                Reproduction: KnownReproduction.NightlySeeds
+            ),
+        ]
     );
 
     /// <summary>違いのあった種をいくつまで流して報告するか（それ以上は流さない）</summary>
@@ -47,6 +61,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         var plan = SeedSource.Resolve(RandomSaveSeeds);
         plan.WriteWarnings();
         var report = new EngineReport("BackendParity.sqlserver-saves", MaxFailedRandomSaveSeeds);
+        var failures = new List<EngineFailure>();
         var coverage = new CoverageCounter(BackendParitySqlServerSaveDimensions.Table);
         var arguments = new HashSet<SaveArguments>();
         var ranAllSeeds = true;
@@ -74,7 +89,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                         BackendParitySqlServerSaveDimensions.RandomScope,
                         "efcore-differs",
                         detail,
-                        seed
+                        seed,
+                        new BackendParitySqlServerSaveComparison.SaveDifference(
+                            scenario,
+                            baseline,
+                            efCore
+                        )
                     )
                 );
             }
@@ -89,7 +109,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                         BackendParitySqlServerSaveDimensions.RandomScope,
                         "remote-efcore-differs",
                         detail,
-                        seed
+                        seed,
+                        new BackendParitySqlServerSaveComparison.SaveDifference(
+                            scenario,
+                            baseline,
+                            remote
+                        )
                     )
                 );
             }
@@ -99,6 +124,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 plan,
                 scope => scope == BackendParitySqlServerSaveDimensions.RandomScope
             );
+
+            failures.AddRange(observed);
 
             foreach (var failure in known.Unknown)
             {
@@ -119,7 +146,23 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             BackendParitySqlServerSaveDimensions.Gaps,
             BackendParitySqlServerSaveDimensions.RandomScope
         );
-        report.Failures.Should().BeEmpty(report.Render());
+
+        // 種ごとの照合は流すのをやめる判断だけに使う。一覧にあるのに起きない項目は、流した種の全部をまとめないと決められない
+        // （途中でやめた回は、残りの種で起きたかもしれないので数えない）
+        var total = RandomSaveKnownSet.Classify(
+            failures,
+            ranAllSeeds ? plan : plan with { IsDefaultCount = false },
+            scope => scope == BackendParitySqlServerSaveDimensions.RandomScope
+        );
+
+        foreach (var group in total.Matched.GroupBy(match => match.Entry))
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"known: {group.Key.Finding}: {string.Join(", ", group.Select(match => $"{match.Failure.Seed} {match.Failure.Signature}"))}"
+            );
+        }
+
+        total.AssertClean("SQL Server の乱数の保存", report);
 
         if (!ranAllSeeds || !plan.IsDefaultCount)
         {

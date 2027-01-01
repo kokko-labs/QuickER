@@ -6156,6 +6156,8 @@ internal static class BranchAxisLedgerEntries
             .. M6IncludeItems,
             .. M6ApiA1NavigationItems,
             .. M7GraphSaveNavigationItems,
+            .. SaveRecordNavigationItems,
+            .. SaveRecordEditModelItems,
             .. M6SyncEngineItems,
             .. SilentDataItems,
             .. M6EfCoreItems,
@@ -8126,7 +8128,7 @@ internal static class BranchAxisLedgerEntries
         [
             EditModelAnswerOnly(
                 "m6-nea1",
-                "6 回目の効果測定 6NEA1：保存用の組み立ての後に削除を取り消す（取り外した同じインスタンスを Add し直す・BeginEdit を跨いだ CancelEdit。根でも）と、保存は行を消すのに受け入れ（AcceptSaved）が Entity の削除の印だけを見て何もせず、行が店に無いまま Unchanged で画面に残っていた。組み立ての後に削除を取り消した EditModel は記録を捨てて Added（次の保存で挿入し直す）にし、Save フックが削除を飛ばした行は利用者が deletionSkipped で伝えて Unchanged に残す（腕：子のコレクション・根・根のコレクションの既定と引数つき。単独の子は削除を保存したとみなす既知の制限）",
+                "6 回目の効果測定 6NEA1：保存用の組み立ての後に削除を取り消す（取り外した同じインスタンスを Add し直す・BeginEdit を跨いだ CancelEdit。根でも）と、保存は行を消すのに受け入れ（AcceptSaved）が Entity の削除の印だけを見て何もせず、行が店に無いまま Unchanged で画面に残っていた。組み立ての後に削除を取り消した EditModel は記録を捨てて Added（次の保存で挿入し直す）にし、Save フックが削除を飛ばした行は、保存が付けた印が無いことで見分けて残す（腕：子のコレクション・根・根のコレクション・単独の子）",
                 AxisAnswer.Cross(
                     "operation-sequence",
                     In("edit", "cancel-edit", "accept-saved", "remove", "rebuild"),
@@ -8910,6 +8912,49 @@ internal static class BranchAxisLedgerEntries
                 Runs("足した行・外した行の状態の組は、この項目の行と SaveHookGridTests が流す"),
                 Runs("After の腕はこの項目の行が、Before が子を足す腕は SaveHookGridTests が流す"),
                 Unrelated("ナビゲーションの控えと戻しは手元の実体だけを読み、DB の行を読まない")
+            ),
+            ["save-record-outcomes"] = (
+                Runs(
+                    "行の操作の全部は、書く順の総当たりの保存（GraphSaveOrderGridBackendTests）が件数まで比べて流す"
+                ),
+                Runs(
+                    "Before と After が印を付け外しする形は、SaveHookUnmarksTests と SaveHookGridTests が流す"
+                ),
+                Runs(
+                    "トリガーが先に消した行は GraphSaveSqlServerOrderRuntimeTests の連鎖と UserTriggerSqlServerGridRuntimeTests が流す"
+                )
+            ),
+            ["save-record-unsent-skips"] = (
+                Runs(
+                    "サーバーのフックが足せるのは新しい行だけでなく、ほかの操作の行を足す形は SaveHookAddedRowsTests が流す"
+                ),
+                Runs(
+                    "足す手は Before の中。After が足した行はその保存では書かないので、飛ばす相手にならない（SaveHookGridTests が流す）"
+                ),
+                Unrelated("送った行かどうかは手元の実体の参照だけで決まり、DB の行を読まない")
+            ),
+            ["save-refusal-over-http"] = (
+                Runs("断る行の操作の組は、SaveHookGridTests のリモートが流す"),
+                Runs("Before と After の手で断る形は、SaveHookGridTests のリモートが流す"),
+                Unrelated(
+                    "断るかは渡したグラフ・フックの手・書く前に読んだ値で決まり、トリガーが書いた行を読まない"
+                )
+            ),
+            ["save-row-version-lock"] = (
+                Runs(
+                    "更新と削除は同時の保存の行が流す。新しい行と変更なしの行は読まないことを、往復の数の行が流す"
+                ),
+                Runs(
+                    "After の SQL が版を進める形は、UserTriggerSqlServerGridRuntimeTests の書き手の因子が流す"
+                ),
+                Runs("書く先の全部は、UserTriggerSqlServerGridRuntimeTests が流す")
+            ),
+            ["save-ambient-rollback"] = (
+                Runs(
+                    "挿入・更新・削除のグラフ保存と直の書き込みは、囲みの網（UserTriggerSqlServerGridRestored）が流す"
+                ),
+                Runs("フックの有無は、囲みの網の因子が流す"),
+                Unrelated("戻すのは手元に控えた値だけで、トリガーが書いた DB の行を読まない")
             ),
         };
 
@@ -10268,6 +10313,172 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Range("backend")
             ),
         ];
+
+    /// <summary>グラフ保存の結果を、行ごとの 1 つの記録から決める形へ直した項目</summary>
+    private static IEnumerable<BranchAxisItem> SaveRecordNavigationItems =>
+        [
+            SaveRecordItem(
+                "save-record-outcomes",
+                "グラフ保存の件数・消した行・手元の状態と版を、実装先ごとに数えるか手元の印から読み直していたので、連鎖やトリガーで先に消えた行の件数と、After が印を外した行の状態・コレクションの答えが割れた。文を流した所が行ごとに書く記録だけから決める（腕：書いた・挿入へ切り替えた・消した・始めにあって先に消えた・始めから無い・消す行の下の新しい行・届いたが変更なし × 版の有無、After が印を付けた行と外した行、コミットの前の失敗と取り消し）",
+                [EfCoreRecordExclusions],
+                "件数と状態は GraphSaveOrderGridBackendTests・GraphSaveOrderGridRingTests・GraphSaveCodeGridTests が自己参照の 2 本の外部キーの木で、After の印は SaveHookUnmarksTests・SaveHookGridTests が 1:N で流す",
+                ["one-to-many", "self-reference", "two-fks-same-pair"],
+                "記録は行の操作と文の結果だけから決まり、関係の形で分岐しないが、この関係の形で件数と状態を保存前の DB から組み立てた期待と比べる行は無い"
+            ),
+            SaveRecordItem(
+                "save-record-unsent-skips",
+                "リモートの保存で、サーバーのフックが足した行を別のフックが飛ばすと、応答が行を名指しできず、確定した保存をクライアントへ失敗と答えた。クライアントは送り直し、主キーをサーバーのフックが決める形では行が増え続けた。飛ばした件数だけを成功の応答で運ぶ（腕：送った行・足した行・両方 × 主キーを決める所 × サーバーの実装先、全件必須の断り）",
+                [
+                    DirectExcluded(
+                        "直結の保存は、飛ばした行の実体を SaveResult.Skipped でそのまま返し、応答の位置で名指ししない"
+                    ),
+                ],
+                "直した腕は、親とその下の子の 1:N のグラフで SaveHookResentRowsTests・SaveHookAddedRowsTests・SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests が流す",
+                ["one-to-many"],
+                "送った行かは実体の参照だけで決まり、関係の形で分岐しないが、この関係の形でサーバーのフックが行を足す行は無い"
+            ),
+            SaveRecordItem(
+                "save-refusal-over-http",
+                "書く前に断る保存は、直結では行を名指す文が届くのに、リモートではサーバーのエラー（500）になり、利用者が直せる誤りと故障を見分けられなかった。断る例外を SaveRefusedException にそろえて文に出る行を持たせ、出る行が全部クライアントの送った行のときだけ文を返す（腕：断る 3 つの時 × 文に出る行が送った行だけ・サーバーのフックの足した行を含む、応答の位置が範囲の外、警告のログ）",
+                [
+                    DirectExcluded(
+                        "直結の保存は、断った例外をそのまま投げ、HTTP の状態コードと応答の本文を通らない"
+                    ),
+                ],
+                "直した腕は、SaveHookResentRowsTests・SaveHookGridTests・GraphSaveDeletedReferenceTests のリモートが 1:N と同じ表への 2 本の外部キーのグラフで流す",
+                ["one-to-many", "two-fks-same-pair"],
+                "文を返すかは例外の持つ行が送った行かだけで決まり、関係の形で分岐しないが、この関係の形で断る保存をリモートで流す行は無い"
+            ),
+            SaveRecordItem(
+                "save-row-version-lock",
+                "SQL Server の QuickER 版のグラフ保存は、自分の文が動かしたトリガーか After の SQL が、後で書く行の版を進めると、他者との競合として断った。競合を報告しうる行を、書く前に UPDLOCK を付けて決まった順で読み、始めの版が合っていた行は版で守らずに書く（腕：更新・削除 × 始めに版が合う・古い・行が無い、最初に書く行、読む行が 1 行だけ、100 行の境目、同じ行を書く 2 つの保存の並び、囲みの分離レベル）",
+                [
+                    ExcludeRuntime(
+                        "AdoSqlite",
+                        "SQLite の QuickER 版は版で守る書き込みを持たず、書き込みのロックは DB 全体に 1 つなので、読みの順で待ち合わない"
+                    ),
+                    ExcludeRuntime(
+                        "InMemory",
+                        "インメモリの保存はストアのロックの中で判定から適用まで済ませ、行ごとのロックを持たない"
+                    ),
+                    ExcludeRuntime(
+                        "Remote",
+                        "リモートの保存の読みは、サーバーの QuickER 版の SQL Server の保存が行う"
+                    ),
+                    [
+                        .. EfCoreTargets.Select(target => new RangeExclusion(
+                            target,
+                            LevelReason.Pending(
+                                GraphSaveEfCoreSlice,
+                                "EF Core 版は書く前に版を読まず、自分の保存の中で進んだ版も競合になる。一致の既知の違いに Pending で載せてある"
+                            )
+                        )),
+                    ],
+                ],
+                "直した腕は、gadgets と gadget_notes の 1:N で UserTriggerSqlServerGridRuntimeTests と BackendParitySqlServerRuntimeTests（同時の保存・往復の数・囲みの分離レベル）が流す",
+                ["one-to-many"],
+                "読む行は操作と版の有無で、順は表の参照の段と主キーで決まる。段は図の外部キーから決まるが、この関係の形の版のある表は BackendParity の世界に無い"
+            ),
+            SaveRecordItem(
+                "save-ambient-rollback",
+                "外の TransactionScope に加わった保存が巻き戻ると、手元の行は保存済みのまま残り、次の保存が何も書かないか、無い行を更新して競合になった。戻す先を行に控え、次に行を使う所が戻す（腕：囲みの終わり方 8 通り × 書き込み 7 通り × 囲みの中での利用者の手 × 最初に読むもの、走っている保存の行を戻さない、加わらない実装先は保存が残る）",
+                [EfCoreRecordExclusions],
+                "直した腕は、gadgets と gadget_notes の 1:N で UserTriggerSqlServerGridRuntimeTests.Save_CanBeRepeatedAfterOuterRollback が、加わらない実装先はシナリオ outer-transaction-* が流す",
+                ["one-to-many"],
+                "戻すのは行の状態・版・埋めた外部キーとコレクションから外した子で、1 対 1 の子はプロパティから外さないので控えが無い。この関係の形のグラフを囲みの中で保存する行は無い"
+            ),
+        ];
+
+    /// <summary>画面用のモデルの受け入れが、飛ばした削除を引数でなく保存の印で見分ける形へ直した項目</summary>
+    private static IEnumerable<BranchAxisItem> SaveRecordEditModelItems =>
+        [
+            EditModelPlaceItem(
+                "accept-deletion-by-mark",
+                RowStateAxesSlice,
+                "AcceptSaved は、フックが削除を飛ばしたことを引数（deletionSkipped）で渡されないと、飛ばした削除を済んだ削除として受け入れた。渡し忘れると、画面から消えた行が DB に残り、次の保存も消さない。引数をやめ、保存が行に付けた印だけで見分ける。自分で消した行は AcceptChanges で受け入れる（腕：飛ばした・消した・届かなかった × 根・一覧の子・単一の子。EditModelSaveRuntimeTestsBase の表 SkippedDeletions・UndoneDeletions・RowsSavedAlone が直結とリモートで流す）",
+                "飛ばした削除の受け入れ",
+                ["edit", "accept-saved", "remove"],
+                ["within-build"],
+                ["one"],
+                ["not-moved"],
+                ["single-row", "single-child", "accept"]
+            ),
+        ];
+
+    /// <summary>グラフ保存の記録の項目（照らす範囲は生成コードの実装先から、理由つきで外したものを除く）</summary>
+    /// <param name="id">項目の Id</param>
+    /// <param name="finding">直した形と腕</param>
+    /// <param name="exclusions">入れない実装先の集まり</param>
+    /// <param name="rows">通す行のある関係の形を、どの行が流すか</param>
+    /// <param name="covered">通す行のある関係の形</param>
+    /// <param name="uncovered">通す行の無い関係の形が残っている理由</param>
+    private static BranchAxisItem SaveRecordItem(
+        string id,
+        string finding,
+        IReadOnlyList<RangeExclusion>[] exclusions,
+        string rows,
+        string[] covered,
+        string uncovered
+    )
+    {
+        IReadOnlyList<RangeExclusion> excluded = [.. exclusions.SelectMany(group => group)];
+        string[] shapes =
+        [
+            "one-to-many",
+            "one-to-one",
+            "self-reference",
+            "self-reference-one-to-one",
+            "two-fks-same-pair",
+        ];
+
+        return AnswerOnly(
+            id,
+            finding,
+            Navigation,
+            [
+                .. RuntimeTargets.Where(target =>
+                    excluded.All(exclusion => exclusion.Target != target)
+                ),
+            ],
+            excluded,
+            AxisAnswer.Cross(
+                "relationship-shape",
+                In(),
+                [
+                    .. OutEach(BackendParityPending(rows), covered),
+                    .. OutEach(BackendParityPending(uncovered), [.. shapes.Except(covered)]),
+                ]
+            ),
+            AxisAnswer.Range("backend")
+        );
+    }
+
+    /// <summary>EF Core 版が記録を持たない理由</summary>
+    private static IReadOnlyList<RangeExclusion> EfCoreRecordExclusions =>
+        [
+            .. EfCoreTargets.Select(target => new RangeExclusion(
+                target,
+                LevelReason.Pending(
+                    GraphSaveEfCoreSlice,
+                    "EF Core 版は行ごとの記録を持たず、件数は SaveChanges の数で、囲みが巻き戻っても手元の行を戻さない。一致の既知の違いに Pending で載せてある"
+                )
+            )),
+        ];
+
+    /// <summary>リモートだけが通る腕で、直結の実装先を全部外す</summary>
+    private static IReadOnlyList<RangeExclusion> DirectExcluded(string why) =>
+        [
+            .. RuntimeTargets
+                .Where(target => target != "Remote")
+                .Select(target => new RangeExclusion(
+                    target,
+                    Accept(why).Within(NavigationWholeScope)
+                )),
+        ];
+
+    /// <summary>実装先 1 つを理由つきで外す</summary>
+    private static IReadOnlyList<RangeExclusion> ExcludeRuntime(string target, string why) =>
+        [new(target, Accept(why).Within(NavigationWholeScope))];
 
     /// <summary>同期のエンジンの領域の範囲の全体を確かめた範囲（転送 × 行の出どころの全部）</summary>
     private static EvidenceScope SyncEngineWholeScope =>

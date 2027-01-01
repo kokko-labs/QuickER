@@ -4,24 +4,25 @@
 
 ## 保存の応答は列の値を運び位置で突き合わせる
 
-- Insert / Update の応答（`RemoteInsertResult` / `RemoteUpdateResult` の `Values`）と Save / SaveMany の応答（`RemoteSaveResult.Saved`）が、サーバーのエンティティが保存の後に持つ `[Column]` の値を運ぶ（`RemoteEntityGraph.ReadColumnValues` / `WriteColumnValues`、`RemoteJson.Options`）。
+- Insert / Update の応答（`RemoteInsertResult` / `RemoteUpdateResult` の `Values`）と Save / SaveMany の応答（`RemoteSavedRow.Values`）が、サーバーのエンティティが保存の後に持つ `[Column]` の値を運ぶ（`RemoteEntityGraph.ReadColumnValues` / `WriteColumnValues`、`RemoteJson.Options`）。
   - 主キー・版を含み、`[UnboundedBinaryColumn]` は除く（クライアントの更新のガードと整合する）。
   - サーバーの Save フックが書いた値と、EF Core が読み戻した値（採番列・計算列）が届く。
-- Save の値はキーでなく位置で照合する。
-  - 並びは `RemoteEntityGraph.CollectSaveRows`（削除の印の行と null の要素を飛ばしてカスケードの順にたどる）1 つが決める。
-  - サーバーは保存の前に一覧を作り、保存の後に `ReadSavedValues` で読む。クライアントは送る前に同じ一覧を控える（`RemoteSentGraph`）。保存の後にたどると、保存が変えたコレクションの分だけずれる。
-  - 保存の後も変更を持つ行（フックが飛ばした行・印を付け直した行）は null で、値は `Unsaved` が運ぶ。行の状態の判定には使わない。
-- `Saved` に載らない行の値は `RemoteSaveResult.Unsaved`（init プロパティ）が運ぶ。
-  - 並びは `RemoteEntityGraph.CollectAllRows`（状態と指定に依らず、カスケードの子をすべてたどる）。値を持つのは、保存の後も変更を持つ行と、削除の印の下で送ったのに保存が残した行（フックが印を外した行とその下。運ばないと次の保存が偽の競合になる）。変更なしで親と消えた行は null（大きい削除で応答が膨らむ）。
-  - ガード：`RemoteSaveResponseClientTests.ReadUnsavedValues_CarriesRowsSavedLeavesOut`・`ConcurrencyVoRemoteRuntimeTestsBase`（版・運ばない行）・`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（採番列）・`response-states-hook-keeps-deleted-*`（列の値）。
-- 行の状態と消した行は、値と別の欄が運ぶ。
-  - `States`（`CollectAllRows` の並び）は、サーバーの行が保存の後に持つ `RowState`。`Deleted`（位置の一覧）は `SaveResult.Deleted` の行で、フックがサーバーで足した行は載せない。
-  - クライアントは、保存が歩いた場所の行だけを、利用者が状態を変えていなければ `States` の値にする（待つ間に列の変わった行は `Updated`。列を変えて「変更なし」へ戻した行も）。歩いた場所は `RemoteGraphShape.ReachedPlaces`（サーバーの `Unsaved` と共用）が `Deleted` と `SkippedRows` の番号で決める（送った状態では、フックが印を付け外しした下を取り違える）。`Deleted` のうち `Removed` で終わる行だけを、保存が残した親から外す。
+- Save の応答は、送った行ごとに 1 つの結果（`RemoteSaveResult.Rows`）を運ぶ：したこと（`RemoteRowOutcome`）・保存の後の `RowState`・列の値・飛ばした操作。クライアントはキーでなく位置で照合し、送った状態からは何も推測しない（サーバーのフックが、保存の届く前に印を付け外しできる）。
+  - 並びは `RemoteEntityGraph.CollectAllRows`（状態と指定に依らず、カスケードの子をすべてたどる）1 つが決める。
+  - サーバーは保存の前に一覧を作り（`RemoteReceivedGraph`）、クライアントは送る前に同じ一覧を控える（`RemoteSentGraph`）。保存の後にたどると、保存が変えたコレクションの分だけずれる。
+- したことは、保存が行に付けた記録（`EntityBaseCore.LastSave`）と `SaveResult` の消した行・飛ばした操作から、`RemoteReceivedGraph.ToResponse` の 1 か所が決める。
+  - `Written`（挿入か更新した）・`Kept`（書くものが無く残した）・`Deleted`（消したか、もう無かった）・`LeftAlone`（届いたが手を付けない：フックが飛ばした・フックがコレクションから外した・変更の無い根）・`NotReached`（広がらない保存の下）。
+  - 記録のある行は、どこに送られても届いた行とみなす（フックが消す親の下から残る親へ移せる）。記録の無い行は、親に届いていて、そこから下へ広がる保存なら届いたとみなす。
+  - どの行にも記録が無いときだけ（利用者が書いた Repository）、更新か挿入で送って変更なしになった行を書いた行とみなす。
+  - 値は、届かなかった行と、削除の印の下で変更なしのまま消えた行では運ばない（大きい削除で応答が膨らむ）。
+  - ガード：`RemoteSaveResponseClientTests.ToResponse_TellsWhatTheSaveMadeOfEachRow`・`ConcurrencyVoRemoteRuntimeTestsBase`（版・運ばない行）・`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（採番列）・シナリオ `response-states-hook-keeps-deleted-*`（列の値）・`response-states-hook-takes-line-out`・`response-states-hook-moves-line-off-deleted-order`。
+- クライアントの確定（`RemoteSentGraph.Accept`）は、届いた行だけに、応答の状態・印・値を当てる。
+  - 利用者が待つ間に状態を変えていなければ応答の状態にする（待つ間に列の変わった行は `Updated`。列を変えて「変更なし」へ戻した行も）。`Deleted` の行を、保存が残した親から外す（待つ間に印を付け直した行だけは残す）。
   - 1 つの実体が 2 か所にあると、サーバーでは別の行になる。状態は次の保存に多くを残すほう（Removed・Updated・Added・Unchanged の順）、列は送った値と違うほうを採る。
   - ガード：シナリオ `response-states-*`・`hook-edit-*`・`hook-before-removes-row-already-asked`（Remote・RemoteEfCoreOnly）、`RemoteSaveResponseClientTests`（`Save_ServerStateMeetsWaitingEdit`・`Save_SameRowTwice`・`Save_OneOfTwoPlacesDeleted`）。
-- 版は列の値（`Values`・`Saved`）だけが運ぶ。位置で照合するので、フックが主キーを変えた行にも版が届く。
-- 値の欄が無い応答（Insert の `Values`・成功した Update の `Values`・Save の `Saved`・`Unsaved`・`States`・`Deleted`・`SkippedRows`）と、`Saved`・`Unsaved`・`States` の数が合わない応答、`Deleted`・`SkippedRows` の位置が範囲の外か重なる応答は、別の版の QuickER のサーバーの応答として、名指しの `InvalidOperationException`（`RemoteEntityGraph.MismatchedResponse`）で断る。値を捨てて確定すると版が書き戻らず、次の保存が偽の競合になる。
-  - ガード：版の書き戻しのシナリオ（`ConcurrencyRuntimeTestsBase` のテスト 1・10・11）をリモートの派生 5 つが流す（列の値から版を抜くと赤）。断る形は `RemoteSaveResponseClientTests`（`Responses_WithoutValues_AreRefused`・`Save_MismatchedValueCount_IsRefused`・`Save_MismatchedUnsavedCount_IsRefused`・`Save_MismatchedRows_IsRefused`）。
+- 版は列の値だけが運ぶ。位置で照合するので、フックが主キーを変えた行にも版が届く。
+- 欄が無い応答（Insert の `Values`・成功した Update の `Values`・Save の `Rows`）と、`Rows` の数が合わないか null の行を持つ応答は、別の版の QuickER のサーバーの応答として、名指しの `InvalidOperationException`（`RemoteEntityGraph.MismatchedResponse`）で断る。値を捨てて確定すると版が書き戻らず、次の保存が偽の競合になる。
+  - ガード：版の書き戻しのシナリオ（`ConcurrencyRuntimeTestsBase` のテスト 1・10・11）をリモートの派生 5 つが流す（列の値から版を抜くと赤）。断る形は `RemoteSaveResponseClientTests`（`Responses_WithoutValues_AreRefused`・`Save_MismatchedRows_IsRefused`）。
 - ガード：実装先の一致のシナリオ `remote-save-writes-back-hook-values`・`remote-write-back-by-position`（Remote・RemoteEfCoreOnly）、`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（採番列が Insert / Save / Update で戻る・Docker）、`RemoteSaveResponseClientTests`（応答を差し替えた HTTP）、`EditModelSaveRuntimeTestsBase` の Before フックのシナリオ（リモートの派生でも流す）、`h3-edit-then-skip-*`・`hook-edit-then-continue-delete`（Remote・RemoteEfCoreOnly の slots）。
 
 ## DateTime は Kind を落として運ぶ

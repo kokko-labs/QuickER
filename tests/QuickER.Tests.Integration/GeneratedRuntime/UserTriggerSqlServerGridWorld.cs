@@ -59,7 +59,7 @@ public sealed record OuterTransactionRun(
 /// 表は ConcurrencyFixture の <c>gadgets</c>・<c>gadget_notes</c>（行バージョンあり）と <c>kits</c>・<c>kit_parts</c>（部品は行バージョンなし）。
 /// 1 組ごとに行を入れ直し、書き手は 1 回目の書き込みの間だけ働かせる。
 /// </remarks>
-public sealed class TriggerGridWorld : IAsyncDisposable
+public sealed partial class TriggerGridWorld : IAsyncDisposable
 {
     private const int Target = 10;
     private const int Sibling = 11;
@@ -338,23 +338,7 @@ public sealed class TriggerGridWorld : IAsyncDisposable
             _cancellationToken
         );
         var write = await WriteOfAsync(operation);
-        string first;
-
-        if (outer == OuterTransaction.None)
-        {
-            first = await OutcomeAsync(write);
-        }
-        else
-        {
-            using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
-            first = await OutcomeAsync(write);
-
-            if (outer == OuterTransaction.Completed)
-            {
-                scope.Complete();
-            }
-        }
-
+        var first = await OuterScope.RunAsync(outer, () => OutcomeAsync(write), _cancellationToken);
         var stored = await StoredAsync();
         return new(first, stored, await OutcomeAsync(write), await StoredAsync());
     }
@@ -364,23 +348,38 @@ public sealed class TriggerGridWorld : IAsyncDisposable
     {
         var gadgets = _client.GetRequiredService<IGadgetRemoteRepository>();
 
-        if (operation == OuterOperation.Add)
+        if (operation is OuterOperation.Add or OuterOperation.AddThenUpdate)
         {
-            var added = new GadgetEntity
-            {
-                GadgetId = GadgetIdValue.Create(3),
-                Name = NameValue.Create("first"),
-            };
+            var addedName = NameValue.Create("first");
+            var addedText = NoteValue.Create("first");
+            var added = new GadgetEntity { GadgetId = GadgetIdValue.Create(3), Name = addedName };
             var addedNote = new GadgetNoteEntity
             {
                 NoteId = NoteIdValue.Create(30),
                 GadgetId = GadgetIdValue.Create(3),
-                Note = NoteValue.Create("first"),
+                Note = addedText,
             };
             added.MarkAdded();
             addedNote.MarkAdded();
             added.GadgetNotes.Add(addedNote);
-            return () => Save(added);
+
+            if (operation == OuterOperation.Add)
+            {
+                return () => Save(added);
+            }
+
+            return async () =>
+            {
+                // もう一度流すときは、巻き戻った行（新しい行の印）か、確定した行（印なし）から始まる
+                added.Name = addedName;
+                addedNote.Note = addedText;
+                var saved = await Save(added);
+                added.Name = NameValue.Create("again");
+                addedNote.Note = NoteValue.Create("again");
+                added.MarkUpdated();
+                addedNote.MarkUpdated();
+                return $"{saved} {await Save(added)}";
+            };
         }
 
         var root = await GadgetAsync(1);

@@ -308,9 +308,10 @@ internal static partial class CodegenCases
                                             return refusal;
                                         }
 
-                                        // A save takes a deleted child out of the entity it was below, which is how the deletion is told from a skipped one
+                                        // As a graph save does: it records that the row is gone, and takes it out of the entity it was below
                                         if (entity.IsRemoved)
                                         {
+                                            entity.IsKeptBySave = false;
                                             ((System.Collections.IList)rows).Remove(entity);
                                         }
                                     }

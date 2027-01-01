@@ -35,7 +35,7 @@ public enum DeletedRowReadShape
 
 /// <summary>消す行をまとめて読む保存（SQL Server の系統）</summary>
 /// <remarks>
-/// QuickER 版は 100 行までの SELECT を 1 往復で送り、結果の集まりの順でどの行の値かを決める。途中の行が無いときに次の行の結果を
+/// QuickER 版は 101 行までの SELECT を 1 往復で送り、結果の集まりの順でどの行の値かを決める。途中の行が無いときに次の行の結果を
 /// 取り違えると、最後の kit の代替キーと版を別の行のものとして読み、新しい kit の挿入が一意制約で断られるか、競合が見つからない。
 /// 読み戻したキーを C# で突き合わせると、綴りの違う行が「無い」になる。
 /// </remarks>
@@ -57,18 +57,17 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 _ => "deleted-rows-read-same-row-twice",
             };
 
-        /// <summary>QuickER 版が書く前に読む往復の数（版は、最初に書く行を除いて読む）</summary>
-        public int RoundTrips => ((TakesValue ? Rows : Rows - 1) + RowsPerRead - 1) / RowsPerRead;
+        /// <summary>QuickER 版が書く前に読む往復の数（一意な値と版は 1 つの読みで読む）</summary>
+        public int RoundTrips => (Rows + RowsPerRead - 1) / RowsPerRead;
 
         /// <summary>新しい kit が、消す kit の代替キーを取るか</summary>
         public bool TakesValue =>
             Shape is DeletedRowReadShape.Taker or DeletedRowReadShape.TakerAfterGone;
 
-        private const int RowsPerRead = 100;
+        private const int RowsPerRead = 101;
 
         public static IReadOnlyList<DeletedRowReadCase> All { get; } =
         [
-            // 一意な値は消す行の全部を、版は最初に書く行を除いて読むので、分ける境目が 1 行ずれる
             .. from shape in new[] { DeletedRowReadShape.Taker, DeletedRowReadShape.StaleLast }
             from rows in new[] { 100, 101, 102 }
             select new DeletedRowReadCase(shape, rows),
@@ -107,8 +106,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 $"rows={readCase.Rows}",
                 "kits/900 code=K900 name=other",
             ],
-            DeletedRowReadShape.SpelledKeys => ["rows=3", "left=0"],
-            _ => ["rows=2", "left=0"],
+            // 同じ行を指す 2 つ目の実体も、ほかの行と一緒に消えた行として数える
+            DeletedRowReadShape.SpelledKeys or DeletedRowReadShape.SameRowTwice =>
+            [
+                "rows=3",
+                "left=0",
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(readCase)),
         };
 
     private async Task<IReadOnlyList<string>> DeletedRowReadAsync(

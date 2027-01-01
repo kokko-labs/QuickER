@@ -20,7 +20,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <c>hook-after-sql-then-later-after-throws</c>・<c>hook-after-write-blob-not-supported-on-ef-core</c>）が持つ。
 /// </remarks>
 [RuntimeCell(RuntimeFeatures.SaveHook, RuntimeTarget.EfCoreSqlite)]
-public sealed class SaveHookEfCoreSqliteRuntimeTests : SaveHookRuntimeTestsBase, IDisposable
+public sealed class SaveHookEfCoreSqliteRuntimeTests : SaveHookSqlRuntimeTestsBase, IDisposable
 {
     private readonly SqliteTempDatabase _db = SqliteTempDatabase.Create();
     private ServiceProvider? _hooklessProvider;
@@ -38,11 +38,14 @@ public sealed class SaveHookEfCoreSqliteRuntimeTests : SaveHookRuntimeTestsBase,
         return BuildProvider(hooks);
     }
 
-    private ServiceProvider BuildProvider(object[] hooks)
-    {
-        var services = new ServiceCollection().AddGeneratedEfCoreRepositories(options =>
+    protected override IServiceCollection AddRepositories(IServiceCollection services) =>
+        services.AddGeneratedEfCoreRepositories(options =>
             options.UseSqlite(_db.ReadWriteCreateConnectionString).IgnoreServiceProviderCacheLimit()
         );
+
+    private ServiceProvider BuildProvider(object[] hooks)
+    {
+        var services = AddRepositories(new ServiceCollection());
 
         foreach (var hook in hooks)
         {

@@ -25,17 +25,24 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     /// <param name="Table"><c>gadgets</c>（SaveChanges が名前を書く）か <c>tags</c>（EF Core 版が代替キーを自分で書く）</param>
     /// <param name="Inserts">1 度目の保存が挿入か（でなければ更新）</param>
     /// <param name="WritesSql">フックが、直す前に自分の SQL でも同じ列を書くか</param>
-    private sealed record HookEditCase(string Table, bool Inserts, bool WritesSql)
+    /// <param name="FromEarlierRow">同じ保存が先に書く行 2 の After が直すか（でなければ、直す行 1 の After）</param>
+    private sealed record HookEditCase(
+        string Table,
+        bool Inserts,
+        bool WritesSql,
+        bool FromEarlierRow
+    )
     {
         public string Name =>
-            $"hook-edit-sqlserver-{Table}-{(Inserts ? "insert" : "update")}{(WritesSql ? "-after-own-sql" : "")}";
+            $"hook-edit-sqlserver-{Table}-{(Inserts ? "insert" : "update")}{(WritesSql ? "-after-own-sql" : "")}{(FromEarlierRow ? "-from-earlier-row" : "")}";
 
         public static IReadOnlyList<HookEditCase> All { get; } =
         [
             .. from table in new[] { "gadgets", "tags" }
             from inserts in new[] { true, false }
             from writesSql in new[] { false, true }
-            select new HookEditCase(table, inserts, writesSql),
+            from fromEarlierRow in new[] { false, true }
+            select new HookEditCase(table, inserts, writesSql, fromEarlierRow),
         ];
 
         public static HookEditCase? Find(string name) =>
@@ -43,10 +50,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     }
 
     /// <summary>基準の行</summary>
-    private static string[] HookEditExpectedLines(HookEditCase hookEditCase) =>
-        hookEditCase.WritesSql
-            ? ["rows=1 edited stored-version=False", ConflictLine, "stored edited"]
-            : ["rows=1 edited stored-version=True", "rows=1", "stored again"];
+    private static string[] HookEditExpectedLines(HookEditCase hookEditCase)
+    {
+        var saved = $"rows={(hookEditCase.FromEarlierRow ? 2 : 1)} edited";
+        return hookEditCase.WritesSql
+            ? [$"{saved} stored-version=False", ConflictLine, "stored edited"]
+            : [$"{saved} stored-version=True", "rows=1", "stored again"];
+    }
 
     /// <summary>保存が書いていない変更を見つけた競合の行</summary>
     private const string ConflictLine = "throws SaveConflictException reason=Modified";
@@ -64,7 +74,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             await _fixture.ApplyDdlAsync(ConcurrencyFixtureDefinition.Build(), Ct);
         }
 
-        var hook = new EditOnAfter(hookEditCase.WritesSql);
+        var hook = new EditOnAfter(hookEditCase.WritesSql, hookEditCase.FromEarlierRow);
         await using var host = remote is { } server
             ? await CompanionHost.RemoteAsync(server, _fixture.ConnectionString, [hook])
             : new CompanionHost(Build(efCore, withHooks: false, hooks: [hook]), null);
@@ -76,6 +86,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 host.Client.GetRequiredService<IGadgetRemoteRepository>(),
                 GadgetIdValue.Create(1),
                 NewGadget(1, "first"),
+                hookEditCase.FromEarlierRow ? NewGadget(2, "earlier") : null,
                 gadget => gadget.Name.Value,
                 (gadget, text) => gadget.Name = NameValue.Create(text),
                 gadget => gadget.RowVer?.Value
@@ -86,6 +97,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 host.Client.GetRequiredService<ITagRemoteRepository>(),
                 TagIdValue.Create(1),
                 new TagEntity { TagId = TagIdValue.Create(1), Code = CodeValue.Create("first") },
+                hookEditCase.FromEarlierRow
+                    ? new TagEntity
+                    {
+                        TagId = TagIdValue.Create(2),
+                        Code = CodeValue.Create("earlier"),
+                    }
+                    : null,
                 tag => tag.Code.Value,
                 (tag, text) => tag.Code = CodeValue.Create(text),
                 tag => tag.RowVer?.Value
@@ -98,6 +116,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         IRemoteRepository<TEntity, TKey> repository,
         TKey key,
         TEntity row,
+        TEntity? earlier,
         Func<TEntity, string> text,
         Action<TEntity, string> setText,
         Func<TEntity, byte[]?> version
@@ -116,8 +135,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             row.MarkUpdated();
         }
 
+        earlier?.MarkAdded();
         hook.IsArmed = true;
-        var outcome = await OutcomeAsync(() => repository.SaveAsync(row, cancellationToken: Ct));
+        var outcome = await OutcomeAsync(() =>
+            earlier is null
+                ? repository.SaveAsync(row, cancellationToken: Ct)
+                : repository.SaveAsync([earlier, row], cancellationToken: Ct)
+        );
         hook.IsArmed = false;
         var stored = (await repository.GetByIdAsync(key, Ct))!;
         List<string> lines =
@@ -133,11 +157,35 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         return lines;
     }
 
-    /// <summary>行を書いた後に、その行の値を直して更新の印を付けるフック（自分の SQL でも書く形は、先に SQL を流す）</summary>
-    private sealed class EditOnAfter(bool writesSql) : ISaveHook<GadgetEntity>, ISaveHook<TagEntity>
+    /// <summary>行を書いた後に、行 1 の値を直して更新の印を付けるフック（自分の SQL でも書く形は、先に SQL を流す）</summary>
+    /// <param name="writesSql">直す前に自分の SQL でも同じ列を書くか</param>
+    /// <param name="fromEarlierRow">行 2 の After で直すか（でなければ行 1 の After）</param>
+    private sealed class EditOnAfter(bool writesSql, bool fromEarlierRow)
+        : ISaveHook<GadgetEntity>,
+            ISaveHook<TagEntity>
     {
+        /// <summary>直す行の直し方（リモートのサーバーでは組み立て直した実体なので、Before で控える）</summary>
+        private Action? _edit;
+
         /// <summary>働くか（準備の挿入と 2 度目の保存では止める）</summary>
         public bool IsArmed { get; set; }
+
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            GadgetEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            NoteAsync(
+                entity.GadgetId.Value,
+                () => entity.Name = NameValue.Create("edited"),
+                entity
+            );
+
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            TagEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) => NoteAsync(entity.TagId.Value, () => entity.Code = CodeValue.Create("edited"), entity);
 
         public Task AfterSaveAsync(
             GadgetEntity entity,
@@ -148,8 +196,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             EditAsync(
                 context,
                 "UPDATE gadgets SET name = N'sql' WHERE gadget_id = 1",
-                () => entity.Name = NameValue.Create("edited"),
-                entity,
+                entity.GadgetId.Value,
                 cancellationToken
             );
 
@@ -162,20 +209,32 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             EditAsync(
                 context,
                 "UPDATE tags SET code = N'sql' WHERE tag_id = 1",
-                () => entity.Code = CodeValue.Create("edited"),
-                entity,
+                entity.TagId.Value,
                 cancellationToken
             );
+
+        private Task<SaveHookDecision> NoteAsync(int key, Action edit, EntityBase entity)
+        {
+            if (key == 1)
+            {
+                _edit = () =>
+                {
+                    edit();
+                    entity.MarkUpdated();
+                };
+            }
+
+            return Task.FromResult(SaveHookDecision.Proceed);
+        }
 
         private async Task EditAsync(
             ISaveHookContext context,
             string sql,
-            Action edit,
-            EntityBase entity,
+            int key,
             CancellationToken cancellationToken
         )
         {
-            if (!IsArmed)
+            if (!IsArmed || key != (fromEarlierRow ? 2 : 1))
             {
                 return;
             }
@@ -185,8 +244,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 await context.ExecuteSqlAsync(sql, null, cancellationToken);
             }
 
-            edit();
-            entity.MarkUpdated();
+            _edit!();
         }
     }
 }

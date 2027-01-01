@@ -129,11 +129,27 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "7SV2-same-row-twice",
             KnownKind.Pending,
             "EF Core の保存の 2 回目",
-            "同じ行を、キーの綴りだけが違う 2 つの実体で消す全件必須の保存を、EF Core 版は 2 つ目の DELETE が 0 件なので他者との競合として断る（実測：reason=Modified key=folio-b で、2 行とも残る。QuickER 版は rows=2 で、どちらも消える）",
+            "同じ行を、キーの綴りだけが違う 2 つの実体で消す全件必須の保存を、EF Core 版は 2 つ目の DELETE が 0 件なので他者との競合として断る（実測：reason=Modified key=folio-b で、2 行とも残る。QuickER 版は rows=3 で、どちらも消える）",
             "deleted-rows-read-same-row-twice",
             KnownMatch.ExactSignature,
             signature
         )),
+        // After が除外したバイナリ列へ手元で入れた値を、EF Core 版は断らずに失う（SQLite の行は SaveHookStagesTests の台帳）
+        .. from name in new[]
+        {
+            $"{HookReachPrefix}{HookReach.AssignsBlobOfInsert}",
+            $"{HookReachPrefix}{HookReach.AssignsBlobOfUpdate}",
+        }
+        from signature in new[] { "differs", "remote-efcore-differs" }
+        select new KnownEntry(
+            "after-assigns-excluded-blob",
+            KnownKind.Pending,
+            SaveRedesignSlice,
+            "After が除外したバイナリ列へ手元で入れた値を、EF Core 版は断らずに失う（実測：件数 2 で成功し、挿入した行は NULL、読んでから更新した行は保存済みの値のまま。QuickER 版は SaveRefusedException で断り、何も書かない）",
+            name,
+            KnownMatch.ExactSignature,
+            signature
+        ),
         // 同じキーの置き換え（直す区切りはグラフ保存の作り直し）: EF Core は削除と挿入を 1 つの UPDATE に畳み、消す行の元の値と違う列だけを
         // 書く。違う列が無ければ文を送らないので、版も比べない
         .. from name in new[]
@@ -231,6 +247,17 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 "throws SaveConflictException reason=NotFound key=50",
                 "left=100",
             ],
+            // After が除外したバイナリ列へ手元で入れた値を失う
+            [$"{HookReachPrefix}{HookReach.AssignsBlobOfInsert}"] =
+            [
+                "rows=2 [gadget 1=first/- gadget 2=earlier/-] stored-version=True",
+                "next rows=1",
+            ],
+            [$"{HookReachPrefix}{HookReach.AssignsBlobOfUpdate}"] =
+            [
+                "rows=2 [gadget 1=changed/01 gadget 2=earlier/-] stored-version=True",
+                "next rows=1",
+            ],
             // 部品の更新より先に、入れ替える代替キーを書くので、一意制約の断りを報告する
             ["alternate-key-gone-part-then-swap"] =
             [
@@ -293,6 +320,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         foreach (var hookEditCase in HookEditCase.All)
         {
             cases.Add(hookEditCase.Name);
+        }
+
+        foreach (var hookReachCase in HookReachCaseNames)
+        {
+            cases.Add(hookReachCase);
         }
 
         foreach (var readCase in DeletedRowReadCase.All)
@@ -673,6 +705,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             baseline.Should().Equal(HookEditExpectedLines(expectedHookEdit), report);
         }
 
+        // After フックがほかの行へ手を伸ばすケースも、基準の行の値を固定する（フックのすることから組み立てる）
+        if (FindHookReach(name) is { } expectedReach)
+        {
+            baseline.Should().Equal(HookReachExpectedLines(expectedReach), report);
+        }
+
         // 消す行をまとめて読むケースも、基準の行の値を固定する（形と行の数から組み立てる）
         if (DeletedRowReadCase.Find(name) is { } expectedRead)
         {
@@ -732,6 +770,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             ? await ForeignKeySpellingAsync(efCore: true, spelling, server)
         : HookEditCase.Find(name) is { } hookEditCase
             ? await HookEditAsync(efCore: true, hookEditCase, server)
+        : FindHookReach(name) is { } hookReach
+            ? await HookReachAsync(efCore: true, hookReach, server)
         : DeletedRowReadCase.Find(name) is { } readCase
             ? await DeletedRowReadAsync(efCore: true, readCase, server)
         : SqlServerKeyShapeCase.Find(name)
@@ -766,12 +806,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         var cases = Cases().Select(row => (string)row.Data).ToHashSet();
         KnownSet.Entries.Select(entry => entry.Scope).Should().BeSubsetOf(cases);
         ExpectedLines.Keys.Should().BeSubsetOf(cases);
-        // EF Core の値を固定する行は、基準の行の値も固定する（消す行をまとめて読むケースは、形と行の数から組み立てて固定する）
+        // EF Core の値を固定する行は、基準の行の値も固定する（消す行をまとめて読むケースと、After フックがほかの行へ手を伸ばすケースは、形から組み立てて固定する）
         ExpectedEfCoreLines
             .Keys.Should()
             .BeSubsetOf([
                 .. ExpectedLines.Keys,
                 .. DeletedRowReadCase.All.Select(readCase => readCase.Name),
+                .. HookReachCaseNames,
             ]);
 
         // 代替キーの行の形 × 同じ保存のほかの行 × 並行性の扱いの組は、どれもケースとして流れる
@@ -807,6 +848,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "[Parity/SqlServer] After フックが行を直す保存",
             cases,
             HookEditCase.All.Select(hookEditCase => hookEditCase.Name)
+        );
+
+        // After フックがほかの行へ手を伸ばすケースも、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] After フックがほかの行へ手を伸ばす保存",
+            cases,
+            HookReachCaseNames
         );
 
         // 消す行をまとめて読むケースも、どれもケースとして流れる
@@ -1318,6 +1366,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 efCore,
                 hookEditCase
             ),
+            _ when FindHookReach(name) is { } hookReach => await HookReachAsync(efCore, hookReach),
             _ when DeletedRowReadCase.Find(name) is { } readCase => await DeletedRowReadAsync(
                 efCore,
                 readCase

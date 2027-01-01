@@ -6,7 +6,7 @@ public static class QuickER.Runtime.Sqlite.CascadeDeletePlanner
 
 public static class QuickER.Runtime.Sqlite.EntityGraphSaver
     public static System.Collections.Generic.IReadOnlyList<TEntity> RootsToSave<TEntity>(System.Collections.Generic.IEnumerable<TEntity> roots, bool cascade, bool hasHooks)
-    public static System.Threading.Tasks.Task<int> SaveGraphsAsync(QuickER.Runtime.Sqlite.GraphSaveOperations operations, Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, bool insertWhenUpdateMissing, QuickER.Runtime.Sqlite.SaveHookSession.AfterHooks hooks, bool requireAllOperations, System.Threading.CancellationToken cancellationToken)
+    public static System.Threading.Tasks.Task SaveGraphsAsync(QuickER.Runtime.Sqlite.GraphSaveOperations operations, Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction, bool insertWhenUpdateMissing, QuickER.Runtime.Sqlite.SaveHookSession.AfterHooks hooks, bool requireAllOperations, System.Threading.CancellationToken cancellationToken)
     public static bool HasChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
 
 public sealed class QuickER.Runtime.Sqlite.EntitySaveMetadata
@@ -71,7 +71,10 @@ public sealed class QuickER.Runtime.Sqlite.EntitySaveMetadata.RawSqlRowPlan
 public sealed class QuickER.Runtime.Sqlite.GraphSaveOperation
     public .ctor(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, bool hasStoredRow)
     public QuickER.Runtime.EntityBaseCore Entity { get; }
+    public QuickER.Runtime.SaveOperation AskedOperation { get; }
     public QuickER.Runtime.SaveOperation Operation { get; set; }
+    public QuickER.Runtime.Sqlite.SaveRowOutcome Outcome { get; set; }
+    public bool HasStatement { get; }
     public bool HasStoredRow { get; }
 
 public sealed class QuickER.Runtime.Sqlite.GraphSaveOperations
@@ -80,9 +83,10 @@ public sealed class QuickER.Runtime.Sqlite.GraphSaveOperations
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> StoredRowsToRead()
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> UnreadForeignKeys(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> storedRows)
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.Sqlite.GraphSaveOperation> Operations { get; }
+    public int Count { get; }
     public static System.Threading.Tasks.Task<QuickER.Runtime.Sqlite.GraphSaveOperations> AskAsync(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, QuickER.Runtime.GraphConsistency consistency, QuickER.Runtime.Sqlite.SaveHookSession hooks, System.Threading.CancellationToken cancellationToken, System.Func<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore>> childrenOf = null)
     public void Arrange(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> storedRows)
-    public void Settle()
+    public void Settle(QuickER.Runtime.SaveEnlistment enlistment = null)
 
 public interface QuickER.Runtime.Sqlite.ISqlConnectionFactory
     public virtual Microsoft.Data.Sqlite.SqliteConnection CreateConnection()
@@ -99,13 +103,20 @@ public sealed class QuickER.Runtime.Sqlite.SaveHookSession
     public .ctor(QuickER.Runtime.ISaveHookRegistry registry, bool requireAllOperations)
     public QuickER.Runtime.Sqlite.SaveHookSession.AfterHooks ForWriting(System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory)
     public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
-    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.Sqlite.SaveHookSession hooks, int rows, QuickER.Runtime.Sqlite.GraphSaveOperations operations)
+    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.Sqlite.SaveHookSession hooks, QuickER.Runtime.Sqlite.GraphSaveOperations operations, int? count = default)
 
 public sealed class QuickER.Runtime.Sqlite.SaveHookSession.AfterHooks
-    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
+    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, string, object>> BinaryColumnWrites { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
+    public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>>> InvokeAllAsync(QuickER.Runtime.Sqlite.GraphSaveOperations operations, System.Func<System.Type, System.ValueTuple<System.Reflection.PropertyInfo, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> propertiesOf, System.Threading.CancellationToken cancellationToken)
     public bool BinaryColumnWritten { get; }
     public bool HasHooksFor(QuickER.Runtime.Sqlite.GraphSaveOperations operations)
+
+public enum QuickER.Runtime.Sqlite.SaveRowOutcome : int
+    GoneWithAnotherRow = 2
+    NotWritten = 3
+    Untold = 0
+    Written = 1
 
 public sealed class QuickER.Runtime.Sqlite.SqlConnectionFactory : QuickER.Runtime.Sqlite.ISqlConnectionFactory
     public .ctor(string connectionString)
@@ -196,5 +207,7 @@ public sealed class QuickER.Runtime.Sqlite.WrittenRowValues
     public .ctor()
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> ChangedRows()
     public void Keep(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> columns)
+    public void KeepBlobs(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> columns)
     public void KeepKey(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> key)
+    public void ThrowIfBlobAssigned(System.Func<QuickER.Runtime.EntityBaseCore, System.Reflection.PropertyInfo, object, bool> wasWritten)
 

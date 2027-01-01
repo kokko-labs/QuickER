@@ -5195,7 +5195,12 @@ internal static partial class CodegenCases
                         "void BindRowVersionParameter(SqlCommand command, EntityBaseCore entity)",
                         modifiers: "public"
                     ),
-                    Type("RowVersionCollector", kind: "class", modifiers: "internal sealed"),
+                    Member(
+                        "GraphSaveOperation",
+                        "Version",
+                        "byte[]? Version { get; set; }",
+                        modifiers: "public"
+                    ),
                     Type("RowVersionConcurrency", kind: "class", modifiers: "internal static"),
                 ]
             ),

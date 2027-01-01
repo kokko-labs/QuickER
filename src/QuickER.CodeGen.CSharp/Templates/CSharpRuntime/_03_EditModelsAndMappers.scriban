@@ -652,7 +652,7 @@ public abstract class EditModelBaseCore
         /// <summary>The save deleted the stored row, and the rows below it with it</summary>
         Deleted,
 
-        /// <summary>A save hook skipped the deletion of the row</summary>
+        /// <summary>The row was to be deleted and no save deleted it (a save hook skipped the deletion, or the save did not get to it)</summary>
         DeletionSkipped,
     }
 
@@ -669,19 +669,17 @@ public abstract class EditModelBaseCore
     /// </para>
     /// <para>
     /// An entity marked removed after the save had kept its row is no deletion of that save: the next one deletes the row. One
-    /// whose row the save deleted is, whatever state it was given since: the row is gone. One without that record was skipped by a
-    /// hook, or deleted by the application itself, so the caller says which (<paramref name="deletionSkipped"/>).
+    /// whose row the save deleted is, whatever state it was given since: the row is gone. One without that record is still
+    /// waiting to be deleted: a save hook skipped it, or no graph save got to it.
     /// </para>
     /// </remarks>
     /// <param name="entity">The saved entity.</param>
-    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of the entity (asked for a deletion only).</param>
-    internal static SaveOutcome OutcomeOf(EntityBaseCore entity, Func<EntityBaseCore, bool> deletionSkipped) =>
+    internal static SaveOutcome OutcomeOf(EntityBaseCore entity) =>
         entity switch
         {
             { IsKeptBySave: true } or { HasChanges: false, IsKeptBySave: null } => SaveOutcome.Kept,
-            { IsKeptBySave: false } or { IsRemoved: true } => deletionSkipped(entity)
-                ? SaveOutcome.DeletionSkipped
-                : SaveOutcome.Deleted,
+            { IsKeptBySave: false } => SaveOutcome.Deleted,
+            { IsRemoved: true } => SaveOutcome.DeletionSkipped,
             _ => SaveOutcome.NotReached,
         };
 
@@ -714,11 +712,10 @@ public abstract class EditModelBaseCore
     /// <remarks>An entity this model has no record of is accepted all the same: its values are read back, and the edits made since it was built cannot be told apart from them.</remarks>
     /// <param name="entity">The entity that was saved (the one last built from this model, when there is a record).</param>
     /// <param name="readBack">Reads the entity back into this model.</param>
-    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of <paramref name="entity"/>.</param>
-    internal void AcceptSaved(EntityBaseCore entity, Action readBack, bool deletionSkipped) =>
+    internal void AcceptSaved(EntityBaseCore entity, Action readBack) =>
         Accept(
             _built ?? new BuiltRow(this, entity, readBack, values: null, attached: []),
-            OutcomeOf(entity, _ => deletionSkipped)
+            OutcomeOf(entity)
         );
 
     /// <summary>Settles this model by what a save did with it, and goes on along the build to the rows below (the one way every acceptance of a save takes, for every row of the build)</summary>
@@ -766,7 +763,7 @@ public abstract class EditModelBaseCore
 
         for (var i = 0; i < ChildLinks.Count; i++)
         {
-            ChildLinks[i].AcceptSaved(built.Entity, built.ChildAt(i));
+            ChildLinks[i].AcceptSaved(built.ChildAt(i));
         }
 
         if (becameStored)
@@ -3038,7 +3035,7 @@ public abstract class EditModelBaseCore
         private readonly Func<EditModelBaseCore?> _findUnsavedDeletion;
         private readonly Func<object?> _attach;
         private readonly Action<AttachedChild, bool> _markSubtreeAdded;
-        private readonly Action<EntityBaseCore, AttachedChild> _acceptSaved;
+        private readonly Action<AttachedChild> _acceptSaved;
         private readonly Action<bool, AttachedChild> _releaseSetAsideRows;
 
         private ChildLink(
@@ -3052,7 +3049,7 @@ public abstract class EditModelBaseCore
             Func<EditModelBaseCore?> findUnsavedDeletion,
             Func<object?> attach,
             Action<AttachedChild, bool> markSubtreeAdded,
-            Action<EntityBaseCore, AttachedChild> acceptSaved,
+            Action<AttachedChild> acceptSaved,
             Action<bool, AttachedChild> releaseSetAsideRows
         )
         {
@@ -3143,12 +3140,8 @@ public abstract class EditModelBaseCore
                         accessor()?.BecomeLost();
                     }
                 },
-                (_, attached) =>
+                attached =>
                 {
-                    // The save records the rows it deleted, so a deletion without a record was skipped by a hook and is still pending
-                    static SaveOutcome OutcomeOf(EntityBaseCore entity) =>
-                        EditModelBaseCore.OutcomeOf(entity, static entity => entity.IsKeptBySave != false);
-
                     static void Accept(BuiltRow built) => built.Row.Accept(built, OutcomeOf(built.Entity));
 
                     if (Detached(attached) is { } detached)
@@ -3209,7 +3202,7 @@ public abstract class EditModelBaseCore
                 () => accessor()?.FindUnsavedDeletion(includeChildren: true),
                 () => accessor(),
                 (attached, isBack) => accessor()?.MarkSubtreeAdded(attached.IsKnown, Replaced(attached), isBack),
-                (parentEntity, attached) => accessor()?.AcceptSaved(parentEntity, Replaced(attached)),
+                attached => accessor()?.AcceptSaved(Replaced(attached)),
                 (all, attached) => accessor()?.ReleaseSetAsideRows(all, Replaced(attached))
             );
         }
@@ -3269,11 +3262,9 @@ public abstract class EditModelBaseCore
         /// <summary>Returns the single child or the child collection attached now, for the record of the parent as it is built for saving (the record of a single child is given this link as its place).</summary>
         public object? Attach() => _attach();
 
-        /// <summary>Accepts the save of the registered children, given the saved entity of their parent; a child that has left since the build accepts its outcome as well.</summary>
-        /// <param name="parentEntity">The saved entity of the parent.</param>
+        /// <summary>Accepts the save of the registered children after their parent's; a child that has left since the build accepts its outcome as well.</summary>
         /// <param name="attached">What was attached here when the parent was last built for saving.</param>
-        public void AcceptSaved(EntityBaseCore parentEntity, AttachedChild attached) =>
-            _acceptSaved(parentEntity, attached);
+        public void AcceptSaved(AttachedChild attached) => _acceptSaved(attached);
 
         /// <summary>Returns whether the registered children have changes.</summary>
         public bool HasChanges(bool includeChildren) => _hasChanges(includeChildren);
@@ -6485,36 +6476,25 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// <param name="item">The element.</param>
     private bool GoesWithParent(T item) => _below is not null && item.IsLostWithParent;
 
-    /// <summary>Accepts a save of the entities built from this collection, as the children of <paramref name="parentEntity"/>.</summary>
+    /// <summary>Accepts a save of the entities built from this collection, as the children of a parent that was saved.</summary>
     /// <remarks>
-    /// The save takes a child it deleted out of its parent's cascade collection, so a removed element whose entity is still
-    /// among the parent entity's children was skipped by a save hook and stays pending. An element built below another parent
-    /// (<see cref="EditModelBaseCore.BuiltRow.Place"/>) was not part of this parent's save, so it is left to the save it belongs to.
+    /// An element built below another parent (<see cref="EditModelBaseCore.BuiltRow.Place"/>) was not part of this parent's
+    /// save, so it is left to the save it belongs to.
     /// </remarks>
-    /// <param name="parentEntity">The saved entity of the model that holds this collection.</param>
     /// <param name="replaced">The collection the entities were built from, when this one has taken its place since (null when they were built from this one).</param>
-    internal void AcceptSaved(EntityBaseCore parentEntity, EditModelCollection<T>? replaced)
-    {
-        var kept = new HashSet<EntityBaseCore>(
-            parentEntity.EnumerateCascadeChildren(),
-            ReferenceEqualityComparer.Instance
-        );
-
+    internal void AcceptSaved(EditModelCollection<T>? replaced) =>
         AcceptBuilt(
             built =>
                 built.Place is null
                 || ReferenceEquals(built.Place, this)
                 || ReferenceEquals(built.Place, replaced),
-            kept.Contains,
             replaced
         );
-    }
 
     /// <summary>Accepts a save of the entities built from this collection.</summary>
     /// <param name="isSaved">Whether an entity was part of the save.</param>
-    /// <param name="deletionSkipped">Whether the deletion of an entity was skipped.</param>
-    internal void AcceptSaved(Func<EntityBaseCore, bool> isSaved, Func<EntityBaseCore, bool> deletionSkipped) =>
-        AcceptBuilt(built => isSaved(built.Entity), deletionSkipped, replaced: null);
+    internal void AcceptSaved(Func<EntityBaseCore, bool> isSaved) =>
+        AcceptBuilt(built => isSaved(built.Entity), replaced: null);
 
     /// <summary>Accepts what a save did with the rows built here, wherever they are by now, and lets go of the new rows marked for deletion that no save can have stored</summary>
     /// <remarks>
@@ -6534,18 +6514,12 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// </para>
     /// </remarks>
     /// <param name="isSaved">Whether the entity of a record was part of the save.</param>
-    /// <param name="deletionSkipped">Whether the deletion of an entity was skipped.</param>
     /// <param name="replaced">The collection attached at the build, when this one has taken its place since (null when none has).</param>
     private void AcceptBuilt(
         Func<EditModelBaseCore.BuiltRow, bool> isSaved,
-        Func<EntityBaseCore, bool> deletionSkipped,
         EditModelCollection<T>? replaced
     )
     {
-        // The caller goes by where the entity is, and a deleted child can be added back to the entity it left, so the save's own
-        // answer that it deleted the row comes first
-        bool Skipped(EntityBaseCore entity) => entity.IsKeptBySave != false && deletionSkipped(entity);
-
         // The rows held here come first, wherever they were built: one built on its own is settled as an element of this
         // collection, and so is one built in the collection this one has replaced
         var gone = TakeBuilt(isSaved).Concat(replaced?.TakeBuilt(isSaved) ?? []).ToList();
@@ -6553,7 +6527,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         held.ForEach(built => built.Place = this);
         var saved = held.Concat(gone)
             .Distinct()
-            .Select(built => (Built: built, Outcome: EditModelBaseCore.OutcomeOf(built.Entity, Skipped)))
+            .Select(built => (Built: built, Outcome: EditModelBaseCore.OutcomeOf(built.Entity)))
             .ToList();
 
         void Settle(bool isKept)
@@ -7431,6 +7405,9 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// <exception cref="InvalidOperationException"><paramref name="editModel"/> was taken out of its collection, and <paramref name="entity"/> is another row or a new one. Nothing was loaded</exception>
     public void ApplyToEditModel(TEntity entity, TEditModel editModel, EditModelLoadContext context)
     {
+{{~ if render_contract ~}}
+        PendingSaves.Resolve(entity);
+{{~ end ~}}
         RefuseOtherRow(entity, editModel);
 
         // A row edit in progress is abandoned, not canceled: its snapshot predates this load, so a CancelEdit
@@ -7507,7 +7484,7 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// <param name="editModel">The edit model to load the values into.</param>
     protected abstract void LoadColumns(TEntity entity, TEditModel editModel);
 
-    /// <summary>Copies a saved entity's column values into the edit model (the read-back of <see cref="AcceptSaved(TEditModel, TEntity, bool)"/>; the default is <see cref="LoadColumns"/>).</summary>
+    /// <summary>Copies a saved entity's column values into the edit model (the read-back of <see cref="AcceptSaved(TEditModel, TEntity)"/>; the default is <see cref="LoadColumns"/>).</summary>
     /// <param name="entity">The entity that was saved.</param>
     /// <param name="editModel">The edit model to read the values into.</param>
     protected virtual void LoadSavedColumns(TEntity entity, TEditModel editModel) =>
@@ -7520,9 +7497,12 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// back into its edit model, which becomes Unchanged: the new version the database assigned, the values it computed, and
     /// the values a save hook set (a key, an audit column) reach the edit model, so the next save updates the right row with
     /// the right version. A row a save hook skipped keeps its state, so the next save tries it again. A deleted child leaves
-    /// its collection, and a child whose deletion a hook skipped stays pending. A deleted root stays Removed. The entity alone
-    /// cannot tell a deletion of the root that a hook skipped from a deleted one, so the caller says which it was
-    /// (<paramref name="deletionSkipped"/>, false by default: the deletion went through).
+    /// its collection, and a deleted root stays Removed. A row whose deletion a hook skipped stays pending.
+    /// </para>
+    /// <para>
+    /// The graph save records on each entity what became of its row, and that record is all this method goes by: a deletion no
+    /// graph save carried out stays pending. After deleting the row some other way (a single delete, SQL of your own), call
+    /// <see cref="EditModelBaseCore.AcceptChanges"/> instead.
     /// </para>
     /// <para>
     /// A row whose deletion was undone after the build (marked Removed for the save, then restored by a cancelled row edit or
@@ -7552,9 +7532,8 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// </remarks>
     /// <param name="editModel">The edit model the entity was built from.</param>
     /// <param name="entity">The entity that was saved.</param>
-    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of <paramref name="entity"/> (false: the save deleted the row when the entity was a deletion).</param>
     /// <exception cref="InvalidOperationException"><paramref name="entity"/> is not the entity last built for saving from <paramref name="editModel"/></exception>
-    public void AcceptSaved(TEditModel editModel, TEntity entity, bool deletionSkipped = false)
+    public void AcceptSaved(TEditModel editModel, TEntity entity)
     {
         ArgumentNullException.ThrowIfNull(editModel);
         ArgumentNullException.ThrowIfNull(entity);
@@ -7566,41 +7545,30 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
             );
         }
 
-        editModel.AcceptSaved(entity, () => ReadBackSaved(entity, editModel), deletionSkipped);
+        editModel.AcceptSaved(entity, () => ReadBackSaved(entity, editModel));
     }
 
     /// <summary>Accepts the outcome of saving <paramref name="entities"/>, built from <paramref name="editModels"/> by <see cref="CreateEntities"/>, into the collection.</summary>
     /// <remarks>
     /// Each element is matched with the entity this mapper built for it, and accepted as
-    /// <see cref="AcceptSaved(TEditModel, TEntity, bool)"/> does. An element whose entity is not among <paramref name="entities"/> is
+    /// <see cref="AcceptSaved(TEditModel, TEntity)"/> does. An element whose entity is not among <paramref name="entities"/> is
     /// left as it is, so the rows of one build can be saved and accepted one by one, whatever is removed from the screen in
     /// between (a new row marked for deletion that no waiting entity stands for leaves the collection at any acceptance).
-    /// An element whose entity was saved as a deletion is taken as deleted, the same way a root is: it leaves
-    /// the collection when it is still removed, and becomes Added with its subtree when its deletion was undone after the
-    /// build. The entities alone cannot tell a deletion a hook skipped from a deleted one, so the caller says which ones were
-    /// skipped (<paramref name="deletionSkipped"/>, null by default: every deletion went through); an element whose deletion
-    /// was skipped stays pending.
+    /// An element whose row the save deleted leaves the collection when it is still removed, and becomes Added with its subtree
+    /// when its deletion was undone after the build; one whose deletion a hook skipped stays pending.
     /// </remarks>
     /// <param name="editModels">The collection the entities were built from.</param>
     /// <param name="entities">The entities that were saved.</param>
-    /// <param name="deletionSkipped">Whether a save hook skipped the deletion of an entity (null: the save deleted every row whose entity was a deletion).</param>
-    public void AcceptSaved(
-        EditModelCollection<TEditModel> editModels,
-        IEnumerable<TEntity> entities,
-        Func<TEntity, bool>? deletionSkipped = null
-    )
+    public void AcceptSaved(EditModelCollection<TEditModel> editModels, IEnumerable<TEntity> entities)
     {
         ArgumentNullException.ThrowIfNull(editModels);
         ArgumentNullException.ThrowIfNull(entities);
 
         var saved = new HashSet<EntityBaseCore>(entities, ReferenceEqualityComparer.Instance);
-        editModels.AcceptSaved(
-            saved.Contains,
-            deletionSkipped is null ? static _ => false : entity => deletionSkipped((TEntity)entity)
-        );
+        editModels.AcceptSaved(saved.Contains);
     }
 
-    /// <summary>Records <paramref name="entity"/> as the entity built from <paramref name="editModel"/> when it was built for saving (the generated <see cref="ApplyToEntity"/> calls it, so <see cref="AcceptSaved(TEditModel, TEntity, bool)"/> can find the children's entities).</summary>
+    /// <summary>Records <paramref name="entity"/> as the entity built from <paramref name="editModel"/> when it was built for saving (the generated <see cref="ApplyToEntity"/> calls it, so <see cref="AcceptSaved(TEditModel, TEntity)"/> can find the children's entities).</summary>
     /// <remarks>
     /// Only a build for saving (<paramref name="includeRemoved"/> true) is recorded, and the latest one replaces the record: a
     /// build for display between the save build and the save leaves the record of the saved graph in place, so accepting the
@@ -7830,12 +7798,12 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
     /// it is first built: its columns and parent references are set by then, and its children too unless it was built
     /// first as a parent reference (whose children, if a row of its own reaches it later, are built after the hook;
     /// see <see cref="DisplayEntityContext"/>). <c>OnEntityApplied</c> does not run, and nothing is recorded for
-    /// <see cref="AcceptSaved(TEditModel, TEntity, bool)"/>. An edit model marked for deletion passed here is converted
+    /// <see cref="AcceptSaved(TEditModel, TEntity)"/>. An edit model marked for deletion passed here is converted
     /// all the same (the entity is Removed); the collection form leaves such rows out.
     /// </para>
     /// <para>
     /// The entity is for display only: do not pass it to a repository. Saving it would write the edit model's changes
-    /// outside the save of the edit model graph, which <see cref="AcceptSaved(TEditModel, TEntity, bool)"/> cannot accept.
+    /// outside the save of the edit model graph, which <see cref="AcceptSaved(TEditModel, TEntity)"/> cannot accept.
     /// </para>
     /// </remarks>
     /// <param name="editModel">The edit model to convert.</param>

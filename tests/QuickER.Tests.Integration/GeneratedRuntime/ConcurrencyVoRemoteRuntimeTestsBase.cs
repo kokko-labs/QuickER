@@ -270,8 +270,20 @@ public abstract class ConcurrencyVoRemoteRuntimeTestsBase
             Ct
         );
         result!.Affected.Should().Be(skip ? 0 : 3);
-        result.Deleted!.Should().HaveCount(skip ? 0 : 3);
-        result.Unsaved!.Select(values => values is not null).Should().Equal(true, false, false);
+        result
+            .Rows!.Select(row => row.Outcome)
+            .Should()
+            .Equal(
+                skip
+                    ?
+                    [
+                        RemoteRowOutcome.LeftAlone,
+                        RemoteRowOutcome.NotReached,
+                        RemoteRowOutcome.NotReached,
+                    ]
+                    : [RemoteRowOutcome.Deleted, RemoteRowOutcome.Deleted, RemoteRowOutcome.Deleted]
+            );
+        result.Rows!.Select(row => row.Values is not null).Should().Equal(true, false, false);
     }
 
     /// <summary>新しいフォルダを組み立てる</summary>

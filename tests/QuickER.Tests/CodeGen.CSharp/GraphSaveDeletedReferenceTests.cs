@@ -179,7 +179,7 @@ public sealed class GraphSaveDeletedReferenceTests(ITestOutputHelper output)
 
         if (_refused.Contains(shape))
         {
-            return backend == HookBackend.Remote ? $"remote-500 {before}" : $"{Refused} {before}";
+            return $"{Refused} {before}";
         }
 
         if (_accepted.TryGetValue(shape, out var rows))

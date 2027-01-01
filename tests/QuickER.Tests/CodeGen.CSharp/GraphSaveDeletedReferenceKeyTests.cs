@@ -83,9 +83,8 @@ public sealed class GraphSaveDeletedReferenceKeyTests(ITestOutputHelper output)
     private static string Expected(HookBackend backend, Shape shape, GridForeignKeyRule rule) =>
         shape switch
         {
-            Shape.AddedLoanOfTheBook or Shape.StoredCode => backend == HookBackend.Remote
-                ? $"remote-500 [{Before} | ]"
-                : $"{GridDatabase.RefusedReference} [{Before} | ]",
+            Shape.AddedLoanOfTheBook or Shape.StoredCode =>
+                $"{GridDatabase.RefusedReference} [{Before} | ]",
             Shape.CodeOnlyInHand => $"{GridSave.Accepted} [2:cx | 2!@cx]",
             Shape.UpdatedLoanOfTheBook when backend == HookBackend.InMemory =>
                 $"{GridSave.Accepted} [2:c2 | 1!]",

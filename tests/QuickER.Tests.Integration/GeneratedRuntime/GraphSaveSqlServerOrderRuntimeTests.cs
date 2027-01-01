@@ -52,9 +52,6 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
         ]
     );
 
-    /// <summary>DB の連鎖が先に消した行を件数に入れるかの違い（数え方の決まりが docs に無い）</summary>
-    private const string CascadedCount = "GS4-3（連鎖で消えた行の件数）";
-
     /// <summary>EF Core 版が、消す行の外部キーを手元の値で読む</summary>
     private const string ClearedLink = "7FC2（消す行の手元の外部キー）";
 
@@ -67,14 +64,13 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
         SaveOrderCase orderCase
     )
     {
-        // グラフ保存では、EF Core が書く順を決める。DB の連鎖が消した出荷も件数に入れる
+        // グラフ保存では、EF Core が書く順を決める
         if (backend is TriggerGridBackend.EfCore or TriggerGridBackend.RemoteEfCore)
         {
             var remote = backend == TriggerGridBackend.RemoteEfCore;
 
             return orderCase.Shape switch
             {
-                SaveOrderShape.TakesNameOfCascadedShipment => (CascadedCount, "3"),
                 SaveOrderShape.RemovedShipmentWithClearedLink => (
                     ClearedLink,
                     orderCase.Cascade ? "conflict-NotFound"

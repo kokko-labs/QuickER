@@ -32,11 +32,13 @@ internal enum GridBackend
 /// <param name="Before">Before フックが呼ばれた、文を流す行の番号（呼ばれた順）</param>
 /// <param name="After">After フックが呼ばれた、文を流す行の番号（呼ばれた順）</param>
 /// <param name="Stored">保存の後に残った行（<see cref="GridStore.Dump"/> と同じ形）</param>
+/// <param name="Count">保存か一括の削除が答えた件数（断られたら 0）</param>
 internal sealed record GridSave(
     string Answer,
     IReadOnlyList<int> Before,
     IReadOnlyList<int> After,
-    string Stored
+    string Stored,
+    int Count
 )
 {
     /// <summary>保存が通ったか</summary>
@@ -82,18 +84,22 @@ internal abstract class GridDatabase : IDisposable
 
     /// <summary>保存を流して答えの種類を読み、残った行を読み直す</summary>
     /// <param name="isWritten">行に文を流す保存か（流さない行のフックは記録から外す）</param>
+    /// <param name="log">フックが呼ばれた行の記録</param>
+    /// <param name="save">保存か一括の削除（件数を返す）</param>
+    /// <param name="dump">残った行の読み方</param>
     protected static async Task<GridSave> ObserveAsync(
         Func<int, bool> isWritten,
         GridHookLog log,
-        Func<Task> save,
+        Func<Task<int>> save,
         Func<Task<string>> dump
     )
     {
         string answer;
+        var count = 0;
 
         try
         {
-            await save();
+            count = await save();
             answer = GridSave.Accepted;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -101,7 +107,7 @@ internal abstract class GridDatabase : IDisposable
             answer = AnswerOf(ex);
         }
 
-        return new GridSave(answer, Written(log.Before), Written(log.After), await dump());
+        return new GridSave(answer, Written(log.Before), Written(log.After), await dump(), count);
 
         // 消す行の下の新しい行は、文を流さずにフックだけ走る
         int[] Written(IEnumerable<int> hooked) => [.. hooked.Where(isWritten)];
@@ -135,6 +141,8 @@ internal abstract class GridDatabase : IDisposable
     {
         for (var at = thrown; at is not null; at = at.InnerException)
         {
+            SaveRefusalRows.Verify(at);
+
             switch (at)
             {
                 case SqliteException { SqliteExtendedErrorCode: UniqueViolation }:
@@ -291,11 +299,13 @@ internal sealed class GridBackends(GridForeignKeyRule rule, string nameCollation
         return await ObserveAsync(
             IsWritten(gridCase),
             log,
-            () =>
-                repository.SaveAsync(
-                    GridPlan.RootsOf(gridCase),
-                    cancellationToken: cancellationToken
-                ),
+            async () =>
+                (
+                    await repository.SaveAsync(
+                        GridPlan.RootsOf(gridCase),
+                        cancellationToken: cancellationToken
+                    )
+                ).Count,
             async () =>
                 Dump(
                     (await repository.GetAllAsync(cancellationToken)).Select(row =>

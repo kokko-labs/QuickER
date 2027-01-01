@@ -395,8 +395,7 @@ public sealed partial class BackendParityRuntimeTests
 
     /// <summary>比べ方の前提：どの実装先も、保存のすべての Before を走らせてから行を書き、After を走らせる</summary>
     /// <remarks>
-    /// Before と After を別々の列にして比べるので、混ざり方はここだけが見る。After の時機（QuickER 版は行ごとに書いた直後、EF Core と
-    /// インメモリは全部書いた後）は実装先の違いとして残る（docs の Save フックの実装先ごとの違い）。
+    /// Before と After を別々の列にして比べるので、混ざり方はここだけが見る。
     /// </remarks>
     [Fact(DisplayName = "[Parity] 前提: どの実装先も Before をすべて走らせてから After を走らせる")]
     public async Task Premise_EveryBackendRunsAllBeforeHooksFirst()

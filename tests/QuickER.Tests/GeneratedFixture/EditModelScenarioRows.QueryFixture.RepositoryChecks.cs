@@ -573,7 +573,7 @@ internal sealed class EditModelRepositoryCheckWorld
     /// <summary>EditModel から保存用の Entity を組んで保存し、AcceptSaved を通す</summary>
     /// <param name="model">保存する EditModel</param>
     /// <param name="afterBuild">組み立ての後・保存の前の手（null は無し）</param>
-    /// <param name="deletionSkipped">保存のフックが削除を飛ばしたことにするか（そのときは保存先へ書かない）</param>
+    /// <param name="deletionSkipped">保存のフックが削除を飛ばしたことにするか（そのときは保存を呼ばないので、Entity に保存の印が付かない）</param>
     public async Task SaveAsync(
         CustomerEditModel model,
         Action? afterBuild = null,
@@ -588,7 +588,7 @@ internal sealed class EditModelRepositoryCheckWorld
             await new InMemoryCustomerRepository(_store).SaveAsync(entity, cancellationToken: Ct);
         }
 
-        Mapper.AcceptSaved(model, entity, deletionSkipped);
+        Mapper.AcceptSaved(model, entity);
     }
 
     /// <summary>コレクションから保存用の Entity を組んで保存し、コレクションの AcceptSaved を通す</summary>

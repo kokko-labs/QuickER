@@ -636,7 +636,7 @@ public static partial class BackendParityScenarios
     /// <summary>親参照と外部キーが別の行を指すグラフ保存は断られ、種まきの行がそのまま残る</summary>
     private static ParityOp[] Refused(string name, SelfForeignKey foreignKey) =>
         [
-            ParityExpect.Throws($"{name}-refused", "InvalidOperationException"),
+            ParityExpect.Throws($"{name}-refused", "SaveRefusedException"),
             ParityExpect.StateRows($"{name}-no-row-added", 6),
             ParityExpect.StateRow(
                 $"{name}-row-not-written",

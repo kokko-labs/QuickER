@@ -101,7 +101,7 @@
 - EditModel は保存先の行の値を確定値とは別に 1 行 1 配列で覚える（`EditModelBaseCore<TSelf>._storedValues`・列の表の順）。生成 `CheckReferencesAsync` はこの値で Entity を組んで Repository の `CheckReferencesAsync` を呼ぶ（共有ボディ `CheckStoredReferencesAsync`）。
   - 確定値で組むと、キーや外部キーが参照する代替キーを編集した行が、まだ保存先に届いていない値で照会し、参照する行を見逃すか無関係な行を数える。主キーでない列もすべて写すので、ユーザー定義の参照のフックは保存先の行全体を読む（編集した名前で足しも消しもしない）。
   - 覚えるのは EditModel が保存先と同じ値を持つ 3 つの時点だけ：Mapper の読み込み（`ApplyToEditModel` の列の写しの直後。Added の Entity からの読み込みでは忘れる）・Mapper の `AcceptSaved` の読み戻し（組み立ての後の編集を戻す前）・`AcceptChanges`。どれも行の編集を打ち切るので、覚えた値は行の編集の中で変わらず、`CancelEdit` は戻さない。
-  - 忘れるのは行が保存先から消えたとき：削除を保存した `AcceptSaved`（`deletionSkipped` では忘れない）・`AcceptChanges` の削除の腕・取り外した子の受け入れ（`MarkSubtreeAdded`・`MarkDescendantAdded`）。
+  - 忘れるのは行が保存先から消えたとき：削除を保存した `AcceptSaved`（フックが削除を飛ばした行では忘れない）・`AcceptChanges` の削除の腕・取り外した子の受け入れ（`MarkSubtreeAdded`・`MarkDescendantAdded`）。
   - 照会しないのは、覚えていない行・挿入する行（`IsAdded`。読み込んだ後に Added にした行も）・削除の印の新しい行（`IsDiscardedNewRow`）。どれも空のリストを返す。削除の印の読み込んだ行は照会する（削除の前に参照が問題になる行のため）。エラーは何も登録しない。
 - コレクションの拡張 `EditModelCollectionRepositoryChecks` は 1 行のチェックを順に呼ぶだけで、実装先に依る答えを持たない。
   - `ValidateUniquenessAsync`：対象は始めた時点の削除の印の無い行。行ごとの結果と返った直後の照合の世代（`DatabaseCheckGeneration`）を覚え、終わりの判定は終わった後のコレクションの削除の印の無い行を 1 回歩いて決める（覚えた結果が無い・世代が動いた・`NotConfirmed` なら未確認）。順位は `Duplicate` → `NotConfirmed` → `Unique`。全行を確かめたときだけ `Unique` にしないと、照会の間に足した行・編集した行を確かめずに保存へ進める。

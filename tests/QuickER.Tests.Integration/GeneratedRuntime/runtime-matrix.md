@@ -45,7 +45,7 @@
 | `UniquenessEnforcement` | 非該当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `ReferenceCheck` | 担当 | 担当 | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `IncludeGraph` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 非該当 |
-| `GraphSave` | 担当 | 担当（作らない形 1・Pending 1） | 担当 | 担当（作らない形 1・Pending 1） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 1・Pending 1） | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQL Server・EF Core SQLite／作らない形 1・Pending 1） |
+| `GraphSave` | 担当 | 担当 | 担当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQL Server・EF Core SQLite） |
 | `BackendParity` | 担当（作らない形 11・Pending 1） | 担当（作らない形 21・Pending 2） | 担当（作らない形 11・Pending 1） | 担当（作らない形 21・Pending 2） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 23・Pending 2） | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・EF Core SQL Server・EF Core SQLite／作らない形 29・Pending 2） |
 | `EfCoreExecutionStrategy` | 非該当 | 非該当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 非該当 |
 | `HeldBackOwnership` | 非該当 | 非該当 | 担当 | 担当 | 担当 | 担当 | 担当 | 非該当 | 非該当 |
@@ -243,14 +243,14 @@ UNIQUE 制約の事前チェック（重複検出・自分自身の除外）
 グラフ保存がカスケードの閉包だけを保存する（親への逆参照を辿らない・削除の根の子孫。グラフ保存の外の印のリレーションを辿らないことは、SQLite の 2 つ・インメモリ・リモートの決まった形のシナリオだけが流し、SQL Server の列の担当は流さない）
 
 - QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`GraphSaveReplacedKeySqlServerRuntimeTests`・`GraphSaveSqlServerKeyOrderRuntimeTests`・`GraphSaveSqlServerOrderRuntimeTests`
-- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveAdoSqliteRuntimeTests`。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：グラフ保存の作り直しの区切り 2）
+- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveAdoSqliteRuntimeTests`
 - EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`GraphSaveEfCoreSqlServerRuntimeTests`・`GraphSaveReplacedKeySqlServerRuntimeTests`・`GraphSaveSqlServerKeyOrderRuntimeTests`・`GraphSaveSqlServerOrderRuntimeTests`
-- EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveEfCoreSqliteRuntimeTests`・`GraphSaveEfCoreSqliteStatementsRuntimeTests`。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting-efcore`（Pending：グラフ保存の作り直しの区切り 3）
+- EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveEfCoreSqliteRuntimeTests`・`GraphSaveEfCoreSqliteStatementsRuntimeTests`
 - EF Core PostgreSQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
-- インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：グラフ保存の作り直しの区切り 2）
-- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`GraphSaveSqlServerOrderRuntimeTests`（サーバー：QuickER 版 SQL Server・EF Core SQL Server）。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：グラフ保存の作り直しの区切り 2）
+- インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）
+- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`GraphSaveSqlServerOrderRuntimeTests`（サーバー：QuickER 版 SQL Server・EF Core SQL Server）
 
 ### `BackendParity`
 

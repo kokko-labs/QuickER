@@ -24,9 +24,14 @@ internal enum HookJudgement
 
     /// <summary>
     /// Before が保存済みの行の主キーを変えた保存と、After が保存の書いた行・消す行の主キーを変えた保存は、断って何も書かない。
-    /// Before の例外は行を名指しし、手元の行の主キーは始めの値へ戻る
+    /// Before の例外は行を名指しし、手元の行の主キーは始めの値へ戻る。After が変えた行が文を流さない行なら、保存は通る
     /// </summary>
     RefusesRekey,
+
+    /// <summary>
+    /// 通った保存は、DB の行を変えたグラフの行に印を付け、残した行の印は DB にある行に、消した行の印は DB に無い行にだけ付ける
+    /// </summary>
+    MarksFollowStore,
 
     /// <summary>足した子は、親のキーを持って保存される</summary>
     SavesAddedChild,
@@ -47,8 +52,8 @@ internal enum HookExcuse
     /// <summary>フックが、この保存の書かない行に、印を付けずに値を入れた（docs：その保存では書かない）</summary>
     ValueOfUnwrittenRow,
 
-    /// <summary>QuickER 版の答えそのものが、ほかの判定で期待と違う</summary>
-    QuickErIsWrong,
+    /// <summary>After フックが、文を流さない行の主キーを変えた（手元のキーでは DB の行を引けないので、印を照らせない）</summary>
+    KeyOfUnwrittenRow,
 
     /// <summary>インメモリは外部キーを検査しない（docs のグラフ保存の節）</summary>
     InMemoryIgnoresForeignKeys,
@@ -159,12 +164,6 @@ internal sealed class SaveHookGridJudge
         IReadOnlyList<HookSave> saves
     )
     {
-        if (_mismatches.Any(mismatch => mismatch.Backend == HookBackend.AdoSqlite))
-        {
-            _excused.Add(HookExcuse.QuickErIsWrong);
-            return;
-        }
-
         switch (backend)
         {
             case HookBackend.Remote when RemovesFromArray:
@@ -173,7 +172,9 @@ internal sealed class SaveHookGridJudge
             case HookBackend.InMemory
                 when ado.Any(save => save.Answer == HookSave.ForeignKey)
                     || (
-                        _case is { IsRekey: true, RekeysStoredBefore: false } && _case.DeletesTarget
+                        _case is { IsRekey: true, Timing: not HookTiming.After }
+                        && _case.DeletesTarget
+                        && !_case.RekeysStoredBefore
                     ):
                 _excused.Add(HookExcuse.InMemoryIgnoresForeignKeys);
                 return;
@@ -327,6 +328,8 @@ internal sealed class SaveHookGridJudge
                 left.IsAccepted != right.IsAccepted ? $"{left.Answer} → {right.Answer}"
                 : left.Stored != right.Stored ? "DB の行"
                 : left.Graph != right.Graph && graphExcuse is null ? "グラフの行"
+                : left.Graph == right.Graph && left.IsAccepted && MarksOf(left) != MarksOf(right)
+                    ? $"行の印 {MarksOf(left)} → {MarksOf(right)}"
                 : null;
 
             if (difference is not null)
@@ -359,13 +362,19 @@ internal sealed class SaveHookGridJudge
     {
         var (first, second, third) = (saves[0], saves[1], saves[2]);
 
-        if (_case is { Timing: HookTiming.After, IsRekey: true } && IsWritten)
+        if (_case is { Timing: HookTiming.After, IsRekey: true })
         {
             _judged.Add(HookJudgement.RefusesRekey);
 
-            if (first.IsAccepted)
+            if (first.IsAccepted == IsWritten)
             {
-                Add(HookJudgement.RefusesRekey, backend, "断らない", saves, saves);
+                Add(
+                    HookJudgement.RefusesRekey,
+                    backend,
+                    IsWritten ? "断らない" : "文を流さない行なのに断る",
+                    saves,
+                    saves
+                );
             }
         }
 
@@ -375,7 +384,7 @@ internal sealed class SaveHookGridJudge
             var difference =
                 first.IsAccepted ? "断らない"
                 : first.Stored != first.StoredBefore ? "書いた行が残る"
-                : first.Answer != RekeyAnswerOf(backend) ? $"断り方が違う {first.Answer}"
+                : first.Answer != RekeyAnswer ? $"断り方が違う {first.Answer}"
                 : first
                     .Graph.Split(' ')
                     .Any(row => row.StartsWith(RekeyedRow, StringComparison.Ordinal))
@@ -396,6 +405,8 @@ internal sealed class SaveHookGridJudge
         {
             return;
         }
+
+        JudgeMarks(backend, saves);
 
         if (_case.Move == HookMove.AddChild && !_case.DeletesTarget)
         {
@@ -430,6 +441,73 @@ internal sealed class SaveHookGridJudge
         }
     }
 
+    /// <summary>
+    /// 比べる印。消す親へフックが足した子は <c>*</c> にする：保存先へ書かれない行で、手で足した子は親と一緒に消えたと記録し、
+    /// 保存の途中で足した子は保存の知らない行のまま残る
+    /// </summary>
+    private string MarksOf(HookSave save) =>
+        _case is { Move: HookMove.AddChild, DeletesTarget: true }
+            ? string.Concat(
+                save.Graph.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(
+                        (row, index) =>
+                            row.StartsWith($"c{HookWorld.NewChild}=", StringComparison.Ordinal)
+                                ? '*'
+                                : save.Marks[index]
+                    )
+            )
+            : save.Marks;
+
+    /// <summary>1 回目の保存が付けた印を、DB の行の変化と照らす</summary>
+    /// <remarks>
+    /// 消す行と同じキーの新しい行を一緒に保存する組では、消した行のキーが DB に残る。キーで引くと 2 つの行を取り違えるので、
+    /// グラフに同じキーの行が 2 つあれば、その行は照らさない。親と一緒に消えた新しい行は一度も DB に無いので、同じキーの行が DB に
+    /// あっても、それはほかの行。
+    /// </remarks>
+    private void JudgeMarks(HookBackend backend, IReadOnlyList<HookSave> saves)
+    {
+        if (_case is { Timing: HookTiming.After, IsRekey: true })
+        {
+            _excused.Add(HookExcuse.KeyOfUnwrittenRow);
+            return;
+        }
+
+        _judged.Add(HookJudgement.MarksFollowStore);
+        var first = saves[0];
+        var graph = first.Graph.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var found = graph
+            .Select((row, index) => (Row: row, Key: KeyOf(row), Mark: first.Marks[index]))
+            .Where(row => graph.Count(other => KeyOf(other) == row.Key) == 1)
+            .Select(row =>
+            {
+                var (before, after) = (
+                    Find(first.StoredBefore, row.Key),
+                    Find(first.Stored, row.Key)
+                );
+                return row.Mark switch
+                {
+                    '+' when after is null => "DB に無い行が「残した」",
+                    '-' when after is not null && !IsAdded(row.Row) => "DB にある行が「消した」",
+                    '?' when before != after => "DB の行を変えたのに印が無い",
+                    _ => null,
+                };
+            })
+            .FirstOrDefault(difference => difference is not null);
+
+        if (found is not null)
+        {
+            Add(HookJudgement.MarksFollowStore, backend, $"{found}（{first.Marks}）", saves, saves);
+        }
+
+        static bool IsAdded(string row) =>
+            row.EndsWith($"/{RowState.Added}", StringComparison.Ordinal);
+
+        static string KeyOf(string row) => row[..(row.IndexOf('=') + 1)];
+
+        static string? Find(string rows, string key) =>
+            rows.Split(' ').FirstOrDefault(row => row.StartsWith(key, StringComparison.Ordinal));
+    }
+
     private void JudgeAddedChild(HookBackend backend, IReadOnlyList<HookSave> saves)
     {
         if (backend == HookBackend.Remote && _case.IsDeferredChild)
@@ -454,14 +532,13 @@ internal sealed class SaveHookGridJudge
         }
     }
 
-    /// <summary>Before が主キーを変えた保存済みの行を名指しして断った答え（リモートの例外はサーバーの文を運ばない）</summary>
-    private string RekeyAnswerOf(HookBackend backend) =>
-        backend == HookBackend.Remote
-            ? "remote-500"
-            : HookSave.RekeyedAnswer(
-                _case.TargetIsRoot,
-                HookWorld.NewKeyOf(_case.Move, _case.TargetIsRoot)
-            );
+    /// <summary>Before が主キーを変えた保存済みの行を名指しして断った答え</summary>
+    /// <remarks>どの行もクライアントの送った行なので、リモートの例外も、サーバーのフックが入れたキーの出る同じ文を運ぶ。</remarks>
+    private string RekeyAnswer =>
+        HookSave.RekeyedAnswer(
+            _case.TargetIsRoot,
+            HookWorld.NewKeyOf(_case.Move, _case.TargetIsRoot)
+        );
 
     /// <summary>手の入れたキーを持つ行の、グラフの表記の始まり（始めのグラフは、このキーの行を持たない）</summary>
     private string RekeyedRow =>

@@ -10,7 +10,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>足した行の網の判定</summary>
 internal enum AddedRowJudgement
 {
-    /// <summary>飛ばした行は書かれず、直結の保存は飛ばした操作として知らせる</summary>
+    /// <summary>飛ばした行は書かれず、直結の保存は飛ばした操作として、リモートの保存は件数だけを知らせる</summary>
     SkipLeavesRow,
 
     /// <summary>例外と、すべての操作を必須にした保存の断りは、何も書かない</summary>
@@ -156,12 +156,15 @@ internal static class SaveHookAddedRowsJudge
                             && KeepsRow(save)
                             && (
                                 isRemote
-                                || save.Skipped.EndsWith(
-                                    $"/{Operation(added.State)}/{HookAddedRow.SkipReason}",
-                                    StringComparison.Ordinal
-                                )
+                                    ? save is { UnsentSkipped: 1, Skipped: "" }
+                                    : save.UnsentSkipped == 0
+                                        && save.Skipped.EndsWith(
+                                            $"/{Operation(added.State)}/{HookAddedRow.SkipReason}",
+                                            StringComparison.Ordinal
+                                        )
                             ),
                         !save.IsAccepted ? $"accepted → {save.Answer}"
+                            : isRemote && save.UnsentSkipped != 1 ? "飛ばした数"
                             : save.Skipped.Length == 0 && !isRemote ? "飛ばさない"
                             : "行が変わる"
                     );

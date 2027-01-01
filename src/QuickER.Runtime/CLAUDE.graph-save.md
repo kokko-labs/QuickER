@@ -40,7 +40,7 @@
 
 ### 書く前に断る保存
 
-- 保存は、利用者の変更が黙って失われる形を、`The graph cannot be saved` で始まる `InvalidOperationException` で書く前に断る。断る所は 3 つだけ。
+- 保存は、利用者の変更が黙って失われる形を、`The graph cannot be saved` で始まる `SaveRefusedException`（`InvalidOperationException` の派生型。文に出る行を `Rows` に持つ）で書く前に断る。断る所は 3 つだけ。
   - フックの前：`GraphConsistency.Check`（下の「整合の検査」）。
   - Before を全部聞いた後：`GraphConsistency.CheckAfterHooks`。まだ聞いていない新しい行・更新する行の印が外れた、保存済みの行の主キーが変わった、フックの印で同じ行を更新もし消しもする、外せないコレクションの子に削除の印が付いた。
   - 保存先の値を読んだ後：`GraphSaveDeletedReferences.Check`。新しい行か、この保存で外部キーを変えた行が、同じ保存で消す行を指す。書くと、連鎖で一緒に消えるか外部キーを失い、保存は成功と答える。
@@ -48,6 +48,32 @@
 - 同じ行を更新もし消しもする形の例外は、保存がそのインスタンスを通り過ぎた後に付いた印で、次の保存まで残す。
 - 文を足したら docs の図（`flow-diagram: graph-save-before-hooks`・`graph-save-after-hooks`）に箱を足す。早見表の答えの正本は `GraphSaveAnswerTables`。
 - ガード：`GraphSaveAnswerTablesTests`（docs の表のマスを 3 実装先で実際に保存する）・`GraphSaveDeletedReferenceTests`・`GraphSaveDeletedReferenceKeyTests`・`GraphSaveOrderTests.DeletedReferences_AreJudgedByTheStoredValues`・`GraphSaveOrderTests.UnreadForeignKeys_KeepThePropertiesReadBefore`・`SaveHookUnmarksTests`・`SaveHookRekeyTests`・`SaveHookSecondInstanceTests`・`parity:flow-diagram-graph-save-refusals`・`parity:flow-diagram-graph-save-refused-boxes`。
+
+### 保存の記録と確定
+
+- 保存が行ごとに何をしたかは、操作の一覧の `GraphSaveOperation.Outcome`（`SaveRowOutcome`）と `Version` の 1 か所に、文を流した所が書く。件数・消した行・手元の行の状態と版は、その記録だけから決める（`GraphSaveOperations.Count`・`DeletedRows`・`Settle`）。実装先ごとに数えたり、手元の行の印を読み直したりすると、After が印を外した行や連鎖で先に消えた行で、件数・状態・コレクションの答えが割れる。
+- 確定（`Settle`）はコミットの後に 1 回だけ走る。版の値オブジェクトへの変換は、最初の行へ代入する前に全部済ませる（途中で投げて、確定した行としない行が混ざらない）。
+- 件数は文を流した行の数。`Written` と `GoneWithAnotherRow` を数え、`NotWritten`（行が無かった削除・消す行の下の新しい行）は数えない。
+  - `GoneWithAnotherRow` は、DELETE が 0 行で、書き始める前にはあった行（同じ保存の連鎖かトリガーで先に消えた）。前にあったと分かるのは、競合を見分けるために読んだ行（`ReadDeletableRowsAsync`）と、書く順を決めるために読んだ行（`StoredRowsToRead`）だけ。件数のために読みを足さないので、どちらも読まない行は数えず、件数が 1 少なくなる（docs に書いてある）。
+  - SQLite のトリガーが `RAISE(IGNORE)` で残した行も、書く順のために読んだ行なら `GoneWithAnotherRow` になる（0 行の後に行の有無を確かめるのは、全件必須の保存だけ）。
+- 消した行の確定は `Outcome` に依らない。削除を頼んだ行は、After が印を外しても、残った親のコレクションから外れる。行の印は After が付けたまま残す。
+- EF Core 版は `Outcome` を持たず、件数に `SaveChanges` の数を渡す（`SaveHookSession.ResultOf` の `count`）。
+- 件数の期待は、行の状態と外部キーの規則から組み立て、製品の記録を読まない（`GraphSaveOrderGridBackendTests`・`GraphSaveCodeGridTests`・`GraphSaveOrderGridRingTests`）。
+- ガード：`GraphSaveOrderGridBackendTests`・`GraphSaveCodeGridTests`・`GraphSaveOrderGridRingTests`（件数）・`SaveHookUnmarksTests`（After が印を外した行）・`SaveHookStagesTests`（コミットの前に終わる保存）・`GraphSaveSqlServerOrderRuntimeTests`（連鎖で先に消えた行の件数・Docker）。
+
+### 外側のトランザクションの中の保存
+
+利用者向けの意味論は `docs/code-generation-saving.md`（.ja）。
+
+- 外の `TransactionScope` に加わるのは SQL Server の QuickER 版だけ（EF Core 版は接続が加わるが、手元の行を戻さない）。SQLite・インメモリ・リモートは加わらず、外が巻き戻っても保存は残り、手元の行も保存後のまま。
+- 加わった保存と直の `InsertAsync`・`UpdateAsync` は、手元の行に「戻す先」を控える（`SaveTrail` → 行の `PendingValues`・`PendingChildren`）。控えるのは保存が変えたものだけ（状態・保存の印・版・埋めた外部キー・コレクションから外した子と位置）。利用者が入れた値は、保存が失敗したときと同じく触らない。
+- トランザクションの終わりの知らせ（`SaveEnlistment`）は、終わり方の印を立てるだけで行に触らない。時間切れの知らせは別のスレッドへ来て、囲みの中のコードがまだ走っている。結果の分からない終わりは巻き戻りとみなす（確定とみなすと、変更が黙って失われる）。
+- 戻すのは、次に行を使う所（`PendingSaves.Resolve`）：状態と印を読む・カスケードの子をたどる・`Clone()`・`ToJson()`・EditModel の組み立て・どの実装先の保存と直の書き込みも。新しい入口を足したら、行を読む前に通す。
+- 走っている保存の行は途中で戻さない（入口で `PendingSaves.Hold`。どの抜け方でも放す）。状態は 1 回の保存の中で何度も読むので、途中で前の囲みが時間切れになると答えが混ざる。
+- 戻すのは、行が今も保存の残したままの所だけ。保存の後に利用者が付けた印・差し替えたコレクション・進んだ版は残す。例外は、挿入した行に後から付いた更新の印（行が無いので Added へ）と、消した行に後から付いた新しい行の印（行が戻るので、主キーが同じなら Updated へ）。
+- 確定したら、その行の前の控えも全部捨てる。1 度も囲みに加わっていないプロセスでは何も控えず、たどらない（`SaveEnlistment.IsUsed`）。
+- 双方向同期は囲みの中では始めに断る（→ `src/QuickER.Runtime.Sync/CLAUDE.run.md`「実行の入口」）。
+- ガード：`UserTriggerSqlServerGridRuntimeTests.Save_CanBeRepeatedAfterOuterRollback`（囲みの終わり方 × 書き込み × 利用者の手 × 最初に読むもの・Docker）・`SaveHookStagesTests`（`Row_GoesBackOnlyWhenItsTransactionRollsBack`・`RunningSave_HoldsTheRowsAndLetsThemGoOnEveryWayOut`）・`BackendParityRuntimeTests` のシナリオ `outer-transaction-*`（加わらない実装先）。
 
 ### 削除した子の外れ方
 
@@ -63,7 +89,7 @@
 ### 保存の間に変わったグラフ
 
 - 保存の後始末は、保存の前に控えた行の一覧だけを確定する（直結は `GraphSaveOperations` の操作の一覧、リモートのクライアントは送る前に控える `RemoteSentGraph`）。グラフを歩き直すと、保存の間に足した行（After が足した明細・応答を待つ間に利用者が足した行）を、書いていないのに変更なしにし、並べ替えた行へ隣の行の値を書き戻す。
-- リモートの応答の値は、送った行の実体へ書き戻す。待つ間に値を変えた列には書かず、その行は `Updated` で残る（ほかの列は書き戻す＝版も届く）。待つ間に付けた削除の印は残り、コレクションから外すのは応答の `Deleted` が名指す行だけ。1 行の `InsertAsync`・`UpdateAsync` も、変えた列へは書き戻さない（`RowState` は触らない）。
+- リモートの応答の値は、送った行の実体へ書き戻す。待つ間に値を変えた列には書かず、その行は `Updated` で残る（ほかの列は書き戻す＝版も届く）。待つ間に付けた削除の印は残り、コレクションから外すのは応答が「消した」と答えた行だけ。1 行の `InsertAsync`・`UpdateAsync` も、変えた列へは書き戻さない（`RowState` は触らない）。
 - 待つ間に変えた行も、保存が残した行の印（`EntityBaseCore.IsKeptBySave`）で「保存した後の変更」と読む（→ `src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」）。「書いていない」と読むと、新しい行を次の保存が挿入し直す。
 - 値が変わったかは、送る前に控えた CLR の値（配列は複製。`RemoteEntityGraph.KeepColumnValues`）と今の値を比べる（`ColumnValueComparison`＝フックの後の比べ方と同じ正本）。JSON の文字列で控えると、列の多い表の保存でクライアントの割り当てが約 3 倍になる。
 - EF Core 版は、After がナビゲーションに加えた変更を、保存の成否に依らず、渡したときの形へ戻した後で当て直す（→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.graph-save.md`「渡したエンティティのナビゲーションを変えない」）。
@@ -119,7 +145,7 @@
 
 - Save フックが無制限バイナリ列を書いたら、保存が書いた行のうち、フックが blob を書いた行の版だけをコミットの前に読み直し、コミットの後に反映する。
   - `SaveHookSession` は After に渡す context を内側の型 `WriteNotingContext` で包み、`WriteBinaryColumnAsync` が呼ばれたら（成否に依らず）書いた行（エンティティの型とキーの組）を `BinaryColumnWrites` に控える（ファイル糖衣はインターフェイスの既定実装が包みの `WriteBinaryColumnAsync` を呼ぶので同じく控える）。
-  - 読み直すかは `RowVersionCollector.WasBlobWritten` の 1 か所が決める：同じ型の書き込みのキーを `IncludeKeys.Normalize` の形で行のキーと比べ、整数と Guid のキーだけを行ごとに照らす。文字列と `byte[]` のキー（SQL Server は照合順序で比べ末尾の空白を無視し、`binary(n)` は 0x00 で詰めるので、序数の比較では書いた行を見落としうる）と、書いたキーの形が行のキーと違うときは、その型の保存した行を全部書いたとみなす（保守側＝読み直しすぎの側）。
+  - 読み直すかは `EntityGraphSaver.WasBlobWritten` の 1 か所が決める：同じ型の書き込みのキーを `IncludeKeys.Normalize` の形で行のキーと比べ、整数と Guid のキーだけを行ごとに照らす。文字列と `byte[]` のキー（SQL Server は照合順序で比べ末尾の空白を無視し、`binary(n)` は 0x00 で詰めるので、序数の比較では書いた行を見落としうる）と、書いたキーの形が行のキーと違うときは、その型の保存した行を全部書いたとみなす（保守側＝読み直しすぎの側）。
   - blob の書き込みは UPDATE が触らない列なので、行のほかの値はエンティティのままで正しく、版だけが進む。保存の文の `OUTPUT` が返した版のままでは、同じインスタンスの次の保存が偽の競合になる。
   - 型全体で読み直すと、フックが生 SQL で変えた同じ型のほかの行の版まで取り込み、その行の次の保存が生 SQL の変更を黙って上書きする（文字列と `byte[]` のキーの表には今も残る）。行で絞っても、フックが blob と生 SQL を同じ行に書いたときは読み直しがその行の生 SQL の変更を隠す（docs の After の節の制限）。
 - `ExecuteSqlAsync` では立てない。SQL はどの列でも変えられるので、版だけを読み直すと、フックが書いた列を次の保存が古い値で黙って上書きする。行の全列の読み直しは、監査ログの行の追加というよくある使い方の保存を毎回重くするので採らない。SQL で保存した行を書くと、次の保存は従来どおり競合になる（docs で、Before でプロパティに入れるよう案内）。

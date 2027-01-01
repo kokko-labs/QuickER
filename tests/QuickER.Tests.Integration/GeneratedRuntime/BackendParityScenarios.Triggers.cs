@@ -128,7 +128,7 @@ public static partial class BackendParityScenarios
 
     /// <summary>
     /// 全件必須の保存が消す行を、同じ保存の先の削除のトリガーが先に消す表：保存の始めに行があったことを確かめているので、行が無い競合にしない。
-    /// 消さずに断ったトリガーの行と、保存の前にほかの者が消した行は、競合のまま
+    /// 消さずに断ったトリガーの行と、保存の前にほかの者が消した行は、競合のまま。先に消えた行は、始めに行を確かめた全件必須の保存だけが数える
     /// </summary>
     private static IEnumerable<ParityScenario> OwnDeleteTriggerScenarios()
     {
@@ -148,7 +148,7 @@ public static partial class BackendParityScenarios
                 new OutsideSqlOp(UserTriggerWorld.SqliteDeleteSiblingLineDdl),
                 .. removeBoth,
                 new SaveOp(S, RequireAll),
-                ParityExpect.Outcome("trigger-deleted-sibling-counts-own-delete", "rows=1"),
+                ParityExpect.Outcome("trigger-deleted-sibling-counts-both", "rows=2"),
                 ParityExpect.StateKeys("trigger-deleted-sibling-rows", LeftAfter(lines: [102])),
             ],
             new ParityBackendOptions(WithHooks: false)

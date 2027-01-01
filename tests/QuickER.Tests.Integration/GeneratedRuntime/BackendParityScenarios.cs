@@ -897,7 +897,7 @@ public static partial class BackendParityScenarios
             [
                 new NewRootOp("A", new CustomerRow(1, "Alice2", "vip"), RowState.Updated),
                 new SaveManyCustomersOp(["A", "A"]),
-                ParityExpect.Throws("twice-in-roots-refused", "InvalidOperationException"),
+                ParityExpect.Throws("twice-in-roots-refused", "SaveRefusedException"),
                 ParityExpect.RawHooks("twice-in-roots-fires-no-hook", []),
                 ParityExpect.StateRow("twice-in-roots-writes-nothing", "customers/1", "name=Alice"),
             ]
@@ -1103,6 +1103,8 @@ public static partial class BackendParityScenarios
         .. WaitingEditScenarios(),
         // 失敗した保存は、自動で入れた外部キーを未設定へ戻す
         .. FailedSaveKeyScenarios(),
+        // 外のトランザクションに加わらない実装先の書き込みを囲む
+        .. OuterTransactionScenarios(),
         .. BlobRuntimeScenarios(),
         .. HookBlobEditScenarios(),
         .. WireBlobUpdateScenarios(),
@@ -1183,7 +1185,7 @@ public static partial class BackendParityScenarios
                     ParityContactRelation.Watcher
                 ),
                 new SaveOp("A"),
-                ParityExpect.Throws($"{name}-refused", "InvalidOperationException"),
+                ParityExpect.Throws($"{name}-refused", "SaveRefusedException"),
                 ParityExpect.RawHooks($"{name}-fires-no-hook", []),
                 ParityExpect.StateRows($"{name}-writes-nothing", state == RowState.Added ? 8 : 10),
             ]

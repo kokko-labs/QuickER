@@ -253,6 +253,8 @@ internal static class BackendParityDimensions
                 ParityHookBehavior.RemoveRowThenContinue,
                 ParityHookBehavior.KeepRowThenContinue,
                 ParityHookBehavior.AddRemovedLineThenContinue,
+                ParityHookBehavior.TakeLinesOutThenContinue,
+                ParityHookBehavior.MoveLinesThenContinue,
                 ParityHookBehavior.AfterEditRow,
                 ParityHookBehavior.AfterChangeRowKey,
                 ParityHookBehavior.AfterDeleteRowThenEdit,

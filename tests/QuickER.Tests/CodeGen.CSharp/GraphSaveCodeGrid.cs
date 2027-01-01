@@ -523,11 +523,13 @@ internal sealed class CodeBackends(CodeUpdateRule rule)
         return await ObserveAsync(
             row => codeCase.Rows[row].Statement is not null,
             log,
-            () =>
-                repository.SaveAsync(
-                    CodePlan.RootsOf(codeCase),
-                    cancellationToken: cancellationToken
-                ),
+            async () =>
+                (
+                    await repository.SaveAsync(
+                        CodePlan.RootsOf(codeCase),
+                        cancellationToken: cancellationToken
+                    )
+                ).Count,
             async () =>
                 CodeStore.Dump(
                     (await repository.GetAllAsync(cancellationToken)).Select(row =>

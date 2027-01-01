@@ -22,16 +22,24 @@ internal static class HandwrittenRemote
     /// <param name="repository">サーバーが使う Repository</param>
     /// <param name="roots">保存する根</param>
     /// <param name="cancellationToken">取り消し</param>
+    /// <param name="logs">サーバーのログの受け手（要らなければ <c>null</c>）</param>
     public static async Task<SaveResult> SaveAsync<TRoot, TRepository>(
         TRepository repository,
         IReadOnlyList<TRoot> roots,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        ILoggerProvider? logs = null
     )
         where TRoot : EntityBaseCore, new()
         where TRepository : class, IRemoteRepositoryCore<TRoot, int>
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
+
+        if (logs is not null)
+        {
+            builder.Logging.AddProvider(logs);
+        }
+
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSingleton(repository);
         await using var server = builder.Build();

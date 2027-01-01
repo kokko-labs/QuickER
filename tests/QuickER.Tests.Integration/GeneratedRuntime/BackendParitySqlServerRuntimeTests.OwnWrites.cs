@@ -616,8 +616,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         );
         interceptor?.DisarmAndVerify();
 
-        // フックの呼び出しは表ごとにまとめて比べる（QuickER 版は 1 行ずつ Before と After を呼び、EF Core 版は全部の行の Before の
-        // 後に After を呼ぶ）
+        // フックの呼び出しは表ごとにまとめて比べる（表をまたぐ書く順は、ここでは見ない）
         List<string> lines =
         [
             outcome,

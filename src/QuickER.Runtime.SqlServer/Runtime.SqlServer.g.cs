@@ -124,12 +124,23 @@ internal static class DirectWriteOutcome
     )
     {
         // Read before the open, on the thread that opens: SqlClient enlists in the transaction current at that moment
-        var enlists =
-            global::System.Transactions.Transaction.Current is not null
-            && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist;
+        var enlists = EnlistingIn(connection) is not null;
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return !enlists;
     }
+
+    /// <summary>Returns the transaction a connection about to open will take part in, for the entities the write changes (null when it takes part in none)</summary>
+    /// <remarks>Call it before the connection opens: a transaction that cannot be watched is refused before anything is written.</remarks>
+    /// <param name="connection">The connection the write is about to open.</param>
+    public static SaveEnlistment? EnlistmentOf(SqlConnection connection) =>
+        EnlistingIn(connection) is { } transaction ? SaveEnlistment.For(transaction) : null;
+
+    /// <summary>Returns the ambient transaction SqlClient enlists a connection in when it opens now.</summary>
+    private static global::System.Transactions.Transaction? EnlistingIn(SqlConnection connection) =>
+        global::System.Transactions.Transaction.Current is { } transaction
+        && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist
+            ? transaction
+            : null;
 
     /// <summary>Runs the statement that commits a write, wrapping a failure after which the write may have been committed in <see cref="WriteOutcomeUnknownException"/></summary>
     /// <param name="operation">The name the wrapper reports ("Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", "WriteBinary", or "ExecuteSql").</param>
@@ -208,15 +219,19 @@ internal static class WriteResults
         return rowCount.Value is int rows ? rows : 0;
     }
 
-    /// <summary>Runs a statement that sets <see cref="RowVersionParameterName"/>, returning the row version (<c>null</c> when the write matched no row)</summary>
+    /// <summary>Runs a statement that sets <see cref="RowVersionParameterName"/>, returning its own row count and the row version</summary>
+    /// <remarks>
+    /// Only the count tells whether the write matched a row. The version is <c>null</c> as well when the row the statement wrote is
+    /// gone by the time it is read back, because a trigger of the table deleted it.
+    /// </remarks>
     /// <param name="command">The command, with its other parameters bound.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public static async Task<byte[]?> ExecuteVersionAsync(
+    public static async Task<(int Rows, byte[]? Version)> ExecuteVersionAsync(
         SqlCommand command,
         CancellationToken cancellationToken
     )
     {
-        AddRowCount(command);
+        var rowCount = AddRowCount(command);
         var version = command.Parameters.Add(
             new SqlParameter(RowVersionParameterName, SqlDbType.Binary, 8)
             {
@@ -224,7 +239,7 @@ internal static class WriteResults
             }
         );
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        return version.Value as byte[];
+        return (rowCount.Value is int rows ? rows : 0, version.Value as byte[]);
     }
 
     /// <summary>Adds the row count output parameter</summary>
@@ -417,8 +432,10 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
     public async Task InsertAsync(TEntity entity, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        PendingSaves.Resolve(entity);
 
         await using var connection = _connectionFactory.CreateConnection();
+        var enlistment = _metadata.RowVersionProperty is null ? null : DirectWriteOutcome.EnlistmentOf(connection);
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         if (_metadata.RowVersionProperty is not null)
@@ -436,12 +453,9 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 () => WriteResults.ExecuteVersionAsync(returningCommand, cancellationToken)
             ).ConfigureAwait(false);
 
-            if (inserted is byte[] version)
+            if (inserted.Version is { } version)
             {
-                _metadata.RowVersionProperty.SetValue(
-                    entity,
-                    SqlValueObjectActivator.Wrap(version, _metadata.RowVersionProperty.PropertyType)
-                );
+                TakeVersion(entity, version, enlistment);
             }
 
             return;
@@ -542,8 +556,10 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
     {
         ArgumentNullException.ThrowIfNull(entity);
         mode = ConcurrencyModes.Validated(mode);
+        PendingSaves.Resolve(entity);
 
         await using var connection = _connectionFactory.CreateConnection();
+        var enlistment = _metadata.RowVersionProperty is null ? null : DirectWriteOutcome.EnlistmentOf(connection);
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         if (_metadata.RowVersionProperty is not null)
@@ -559,12 +575,14 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 () => WriteResults.ExecuteVersionAsync(guardedCommand, cancellationToken)
             ).ConfigureAwait(false);
 
-            if (updated is byte[] version)
+            if (updated.Version is { } version)
             {
-                _metadata.RowVersionProperty.SetValue(
-                    entity,
-                    SqlValueObjectActivator.Wrap(version, _metadata.RowVersionProperty.PropertyType)
-                );
+                TakeVersion(entity, version, enlistment);
+            }
+
+            if (updated.Rows != 0)
+            {
+                // Without a version, a trigger of the table deleted the row this call had updated
                 return true;
             }
 
@@ -596,6 +614,16 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
             () => WriteResults.ExecuteCountAsync(command, cancellationToken)
         ).ConfigureAwait(false);
         return affected > 0;
+    }
+
+    /// <summary>Gives an entity written directly the version the database assigned (the one it had comes back when the transaction the write took part in rolls back).</summary>
+    private static void TakeVersion(TEntity entity, byte[] version, SaveEnlistment? enlistment)
+    {
+        var property = _metadata.RowVersionProperty!;
+        var trail = enlistment is null ? null : new SaveTrail(enlistment);
+        trail?.KeepVersion(entity, property);
+        property.SetValue(entity, SqlValueObjectActivator.Wrap(version, property.PropertyType));
+        trail?.Attach();
     }
 
     /// <inheritdoc />
@@ -820,7 +848,10 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         CancellationToken cancellationToken
     )
     {
-        var roots = EntityGraphSaver.RootsToSave(entities, options.CascadeSave, _saveHooks is not null);
+        // Nothing of an earlier save is put back while this one runs, however the transaction of that one ends meanwhile
+        IReadOnlyList<TEntity> given = [.. entities];
+        using var held = PendingSaves.Hold(given);
+        var roots = EntityGraphSaver.RootsToSave(given, options.CascadeSave, _saveHooks is not null);
 
         // If no graph has changes, return without even opening a connection
         if (roots.Count == 0)
@@ -834,11 +865,8 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         var consistency = GraphConsistency.Check(roots, options.CascadeSave, options.CascadeDelete);
         var hooks = _saveHooks is null ? null : new SaveHookSession(_saveHooks, options.RequireAllOperations);
 
-        // Row versions the database assigns are collected during the transaction and applied only after it commits
-        var versions = new RowVersionCollector();
-
-        int rows;
         GraphSaveOperations operations;
+        SaveEnlistment? enlistment;
 
         try
         {
@@ -851,44 +879,35 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
                 hooks,
                 cancellationToken
             ).ConfigureAwait(false);
-            rows = await WriteAsync(
-                operation,
-                operations,
-                options,
-                hooks,
-                versions,
-                cancellationToken
-            ).ConfigureAwait(false);
+            enlistment = await WriteAsync(operation, operations, options, hooks, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            // The rows of a failed save are saved again: they go back to the keys they came with
+            // The rows of a failed save are saved again: they go back to the keys and the marks they came with
             consistency.RestoreKeys();
+            consistency.RestoreTakenMarks();
             throw;
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
         // has already committed, so the foreign keys of the saved rows stay, and a failure here is reported as it is.
-
-        // The commit made the new row versions visible, so settle them on the entities
-        versions.Apply();
-
-        // Settle the state of the rows written (Added/Updated → Unchanged) so that saving the graph again does not write them again
-        operations.Settle();
-        return SaveHookSession.ResultOf(hooks, rows, operations);
+        // Inside an ambient transaction that is not the last word, so the rows keep what to go back to (see SaveTrail).
+        operations.Settle(enlistment);
+        return SaveHookSession.ResultOf(hooks, operations);
     }
 
-    /// <summary>Writes the operations of a save in one transaction over one connection and returns the number of records saved.</summary>
-    private async Task<int> WriteAsync(
+    /// <summary>Writes the operations of a save in one transaction over one connection.</summary>
+    /// <returns>The ambient transaction the save took part in (null when its own commit was final).</returns>
+    private async Task<SaveEnlistment?> WriteAsync(
         string operation,
         GraphSaveOperations operations,
         SaveOptions options,
         SaveHookSession? hooks,
-        RowVersionCollector versions,
         CancellationToken cancellationToken
     )
     {
         await using var connection = _connectionFactory.CreateConnection();
+        var enlistment = DirectWriteOutcome.EnlistmentOf(connection);
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
@@ -900,21 +919,19 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
 
         try
         {
-            var rows = await EntityGraphSaver.SaveGraphsAsync(
+            await EntityGraphSaver.SaveGraphsAsync(
                 operations,
                 connection,
                 transaction,
                 options.InsertWhenUpdateMissing,
                 afterHooks,
                 options.Mode,
-                versions,
                 options.RequireAllOperations,
                 cancellationToken
             ).ConfigureAwait(false);
 
             await DirectWriteOutcome.RunAsync(operation, ownsOutcome, () => transaction.CommitAsync(cancellationToken))
                 .ConfigureAwait(false);
-            return rows;
         }
         catch
         {
@@ -925,6 +942,8 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         {
             await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
+
+        return enlistment;
     }
 
     /// <summary>Executes a raw SQL SELECT and maps the result rows to {TEntity}.</summary>
@@ -6599,19 +6618,19 @@ public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllO
     /// <param name="contextFactory">Makes the context of the write in progress for the row an After hook is called for.</param>
     public AfterHooks ForWriting(Func<EntityBaseCore, ISaveHookContext> contextFactory) => new(_registry, contextFactory);
 
-    /// <summary>Builds the result of a save from the rows it wrote and the operations the session's hooks skipped (none without a session).</summary>
+    /// <summary>Builds the result of a save from what became of its operations and the ones the session's hooks skipped (none without a session).</summary>
     /// <remarks>
     /// Called once the save has finished, so the key each skipped entity reports is the one it holds after the save (the
     /// same moment a remote client reads it, after writing back the values the server sent).
     /// </remarks>
     /// <param name="hooks">The session of the save (<c>null</c> when no hook was registered).</param>
-    /// <param name="rows">The number of records saved.</param>
     /// <param name="operations">The operations the save ran.</param>
-    public static SaveResult ResultOf(SaveHookSession? hooks, int rows, GraphSaveOperations operations) =>
+    /// <param name="count">The number of records saved, from a backend that does not report its operations one by one (null takes <see cref="GraphSaveOperations.Count"/>).</param>
+    public static SaveResult ResultOf(SaveHookSession? hooks, GraphSaveOperations operations, int? count = null) =>
         hooks is null || hooks._skips.Count == 0
-            ? new SaveResult(rows, [], operations.DeletedRows)
+            ? new SaveResult(count ?? operations.Count, [], operations.DeletedRows)
             : new SaveResult(
-                rows,
+                count ?? operations.Count,
                 hooks
                     ._skips.Select(skip => new SkippedOperation(
                         skip.Entity,
@@ -6682,7 +6701,7 @@ public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllO
     {
         private readonly ISaveHookRegistry _registry;
         private readonly Func<EntityBaseCore, ISaveHookContext> _contextFactory;
-        private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = [];
+        private readonly List<(Type EntityType, string PropertyName, object Key)> _binaryColumnWrites = [];
 
         internal AfterHooks(ISaveHookRegistry registry, Func<EntityBaseCore, ISaveHookContext> contextFactory)
         {
@@ -6708,7 +6727,7 @@ public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllO
             return false;
         }
 
-        /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
+        /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to, the property and the key passed), whether or not the write succeeded</summary>
         /// <remarks>
         /// <para>
         /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
@@ -6721,10 +6740,71 @@ public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllO
         /// save of the same instance reports a conflict, unless a blob of that row was written too.
         /// </para>
         /// </remarks>
-        public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
+        public IReadOnlyList<(Type EntityType, string PropertyName, object Key)> BinaryColumnWrites => _binaryColumnWrites;
 
         /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
         public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
+
+        /// <summary>
+        /// Calls the After hooks of every row, in the order the rows were written, and lists the written rows whose columns a
+        /// hook changed, with those columns: the backend writes them once more before the commit
+        /// </summary>
+        /// <remarks>
+        /// Call it once every row is written. The keys and the values the hooks can change are kept just before the first hook,
+        /// so what differs afterwards is their doing (nothing is kept when no row of the save has a hook).
+        /// </remarks>
+        /// <param name="operations">The operations of the save.</param>
+        /// <param name="propertiesOf">Gives the primary key of a table, and the columns to write once more when a hook changes them.</param>
+        /// <param name="cancellationToken">The cancellation token handed to the hooks.</param>
+        /// <exception cref="SaveRefusedException">A hook changed the primary key of a row the save wrote or deleted, or gave a written row a value for an unbounded binary column.</exception>
+        public async Task<IReadOnlyList<(EntityBaseCore Entity, IReadOnlyList<PropertyInfo> Columns)>> InvokeAllAsync(
+            GraphSaveOperations operations,
+            Func<Type, (PropertyInfo Key, IReadOnlyList<PropertyInfo> Columns)> propertiesOf,
+            CancellationToken cancellationToken
+        )
+        {
+            if (!HasHooksFor(operations))
+            {
+                return [];
+            }
+
+            var written = new WrittenRowValues();
+
+            foreach (var operation in operations.Operations.Where(operation => operation.HasStatement))
+            {
+                var (key, columns) = propertiesOf(operation.Entity.GetType());
+                written.KeepKey(operation.Entity, [key]);
+
+                if (operation.Operation != SaveOperation.Delete)
+                {
+                    written.Keep(operation.Entity, columns);
+                    written.KeepBlobs(operation.Entity, UnboundedBinaryColumns.WritableFor(operation.Entity.GetType()));
+                }
+            }
+
+            foreach (var operation in operations.Operations)
+            {
+                await InvokeAfterAsync(operation.Entity, operation.Operation, cancellationToken).ConfigureAwait(false);
+            }
+
+            var changed = written.ChangedRows();
+            written.ThrowIfBlobAssigned(WasBlobWritten);
+            return changed;
+        }
+
+        /// <summary>
+        /// Whether a hook wrote the unbounded binary column of the row through its context. The keys are compared as text, so one
+        /// passed as another numeric type still names the row (of a binary key, any row of the type).
+        /// </summary>
+        private bool WasBlobWritten(EntityBaseCore entity, PropertyInfo column, object? key) =>
+            _binaryColumnWrites.Any(write =>
+                write.EntityType == entity.GetType()
+                && write.PropertyName == column.Name
+                && TextOf(write.Key) == TextOf(key)
+            );
+
+        private static string? TextOf(object? key) =>
+            Convert.ToString(SqlParameterValue.Unwrap(key), CultureInfo.InvariantCulture);
 
         /// <summary>Calls After in registration order (types with no hooks do nothing). The context is created bound to the entity type.</summary>
         public async Task InvokeAfterAsync(
@@ -6771,7 +6851,7 @@ public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllO
                 CancellationToken cancellationToken = default
             )
             {
-                hooks._binaryColumnWrites.Add((entityType, key));
+                hooks._binaryColumnWrites.Add((entityType, propertyName, key));
 
                 return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
             }
@@ -6779,7 +6859,27 @@ public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllO
     }
 }
 
-/// <summary>One row a graph save writes, and what the save does to it.</summary>
+/// <summary>What became of a row a graph save set out to write.</summary>
+public enum SaveRowOutcome
+{
+    /// <summary>Not told: the save has not come to the row, or its backend does not report the rows one by one.</summary>
+    Untold,
+
+    /// <summary>The statement of the row inserted, updated or deleted it.</summary>
+    Written,
+
+    /// <summary>The row to delete was stored when the save began to write, and went with another row the save wrote (by a foreign key's ON DELETE CASCADE, for example).</summary>
+    GoneWithAnotherRow,
+
+    /// <summary>No row was written: the one to delete was not stored (gone before the save, or a new row below a deleted one), or a trigger kept the statement from writing.</summary>
+    NotWritten,
+}
+
+/// <summary>One row a graph save writes, what the save does to it, and what became of it.</summary>
+/// <remarks>
+/// The backend records the outcome here as it writes the row, and nowhere else: the number of records, the state the entities
+/// are left in and the row versions they take (<see cref="GraphSaveOperations.Settle"/>) are all read off it.
+/// </remarks>
 /// <param name="entity">The row.</param>
 /// <param name="operation">The operation its Before hook was asked about.</param>
 /// <param name="hasStoredRow">Whether a deletion has a stored row to delete (false for a new row below a deleted one).</param>
@@ -6795,8 +6895,20 @@ public sealed class GraphSaveOperation(
     /// <summary>Gets or sets the operation: the one the Before hook was asked about, until the save sets the one it performed (an update switched to an insert).</summary>
     public SaveOperation Operation { get; set; } = operation;
 
+    /// <summary>Gets the operation the Before hook was asked about, whatever the save performed.</summary>
+    public SaveOperation AskedOperation { get; } = operation;
+
     /// <summary>Gets whether a deletion has a stored row to delete. A new row was never stored: a DELETE by its key would remove another row holding the same key.</summary>
     public bool HasStoredRow { get; } = hasStoredRow;
+
+    /// <summary>Gets whether the save sends a statement for the row (all but the deletion of a row that was never stored).</summary>
+    public bool HasStatement => HasStoredRow || Operation != SaveOperation.Delete;
+
+    /// <summary>Gets or sets what became of the row.</summary>
+    public SaveRowOutcome Outcome { get; set; }
+
+    /// <summary>Gets or sets the row version the database assigned to the row (null while none was read back). The entity takes it only after the commit: a rolled back save must not leave it a version that never became visible.</summary>
+    public byte[]? Version { get; set; }
 }
 
 /// <summary>The rows a graph save writes, in the order it writes them, settled before the first of them is written.</summary>
@@ -6868,6 +6980,13 @@ public sealed class GraphSaveOperations
     /// <summary>Gets the operations to run, in the order <see cref="Arrange"/> gave them (a row a hook skipped is not among them).</summary>
     public IReadOnlyList<GraphSaveOperation> Operations { get; private set; } = [];
 
+    /// <summary>Lists the operations in the order of the walk, which is known before <see cref="Arrange"/>.</summary>
+    public IEnumerable<GraphSaveOperation> OperationsToArrange => PlainOrder().Select(place => place.Operation!);
+
+    /// <summary>Gets the number of records saved: the rows written, and the rows to delete that went with another one.</summary>
+    public int Count =>
+        Operations.Count(operation => operation.Outcome is SaveRowOutcome.Written or SaveRowOutcome.GoneWithAnotherRow);
+
     /// <summary>Gets the roots the save takes up, in the order they were given: a root without changes is among them when a hook had a row of it written.</summary>
     public IReadOnlyList<EntityBaseCore> Roots { get; private set; } = [];
 
@@ -6887,7 +7006,7 @@ public sealed class GraphSaveOperations
     /// <param name="hooks">The session of the save (null when no hook is registered).</param>
     /// <param name="cancellationToken">The cancellation token handed to the hooks.</param>
     /// <param name="childrenOf">Reads the cascade children of a row (null reads them off its navigations).</param>
-    /// <exception cref="InvalidOperationException">A hook did something to the graph the save cannot carry out (see <see cref="GraphConsistency.CheckAfterHooks"/>).</exception>
+    /// <exception cref="SaveRefusedException">A hook did something to the graph the save cannot carry out (see <see cref="GraphConsistency.CheckAfterHooks"/>).</exception>
     public static async Task<GraphSaveOperations> AskAsync(
         IReadOnlyList<EntityBaseCore> roots,
         bool cascadeSave,
@@ -6990,15 +7109,36 @@ public sealed class GraphSaveOperations
         (_deleted.GetValueOrDefault(entity) ?? _kept.GetValueOrDefault(entity))?.Operation?.Operation;
 
     /// <summary>
-    /// Settles the rows after the commit: the inserted and updated rows become <see cref="RowState.Unchanged"/>, and (when
-    /// cascading) the rows this save deleted leave the collections of the rows it kept
+    /// Settles the rows after the commit: the rows take the versions the database assigned, the inserted and updated ones become
+    /// <see cref="RowState.Unchanged"/>, and (when cascading) the rows this save deleted leave the collections of the rows it kept
     /// </summary>
     /// <remarks>
     /// Only what the save wrote is settled. A row it left alone keeps the state a hook gave it, and so does a written row a
     /// hook marked removed: the next save deletes it. A root the save did not take up (<see cref="Roots"/>) is left as it is.
     /// </remarks>
-    public void Settle()
+    /// <param name="enlistment">The ambient transaction the save took part in, whose rollback puts the rows back (null when the commit of the save was final).</param>
+    public void Settle(SaveEnlistment? enlistment = null)
     {
+        // Every version is wrapped before the first row changes: a value object can reject the bytes the database assigned
+        var versions = Operations
+            .Where(operation => operation.Version is not null)
+            .Select(operation => (operation.Entity, Property: EntitySaveMetadata.For(operation.Entity.GetType()).RowVersionProperty!, operation.Version))
+            .Select(row => (row.Entity, row.Property, Value: WrapVersion(row.Entity, row.Property, row.Version!)))
+            .ToList();
+
+        var trail = enlistment is null ? null : new SaveTrail(enlistment, _consistency);
+
+        foreach (var place in _places)
+        {
+            trail?.Keep(place.Entity, place.Operation?.AskedOperation, place.Operation is { HasStoredRow: true });
+        }
+
+        foreach (var (entity, property, value) in versions)
+        {
+            trail?.KeepVersion(entity, property);
+            property.SetValue(entity, value);
+        }
+
         var deleted = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
         var skipped = new HashSet<EntityBaseCore>(
             _places.Where(place => place.IsSkipped).Select(place => place.Entity),
@@ -7007,6 +7147,12 @@ public sealed class GraphSaveOperations
 
         foreach (var operation in Operations)
         {
+            if (trail is null)
+            {
+                // What this save did to the row stays, whatever becomes of the transaction of an earlier one
+                PendingSaves.Forget(operation.Entity);
+            }
+
             if (operation.Operation == SaveOperation.Delete)
             {
                 deleted.Add(operation.Entity);
@@ -7032,14 +7178,31 @@ public sealed class GraphSaveOperations
             }
         }
 
-        if (!_cascadeSave || deleted.Count == 0)
+        if (_cascadeSave && deleted.Count > 0)
         {
-            return;
+            // A row the save reached both as a kept one and below a deleted one is gone, and its children went with it
+            foreach (var kept in _kept.Keys.Where(row => !deleted.Contains(row)))
+            {
+                CascadeCollections.RemoveDeletedChildren(kept, deleted.Contains, trail);
+            }
         }
 
-        foreach (var kept in _kept.Keys)
+        trail?.Attach();
+    }
+
+    /// <summary>Wraps the raw version bytes when the property is a value object type, naming the property when the value object rejects them</summary>
+    private static object? WrapVersion(EntityBaseCore entity, PropertyInfo property, byte[] version)
+    {
+        try
         {
-            CascadeCollections.RemoveDeletedChildren(kept, child => !deleted.Contains(child));
+            return SqlValueObjectActivator.Wrap(version, property.PropertyType);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"The row version the database assigned could not be written back to {entity.GetType().Name}.{property.Name} ({property.PropertyType.Name}): {ex.Message}",
+                ex
+            );
         }
     }
 
@@ -7219,7 +7382,8 @@ public sealed class GraphSaveOperations
 /// </para>
 /// <para>
 /// Which columns count is the backend's to say: the ones an UPDATE writes, which leaves out the primary key, the columns the
-/// database assigns and the excluded binary columns.
+/// database assigns and the excluded binary columns. An excluded binary column is not written again, so a value a hook
+/// assigned to one would be lost without a word: the save is refused instead (<see cref="ThrowIfBlobAssigned"/>).
 /// </para>
 /// </remarks>
 public sealed class WrittenRowValues
@@ -7227,7 +7391,7 @@ public sealed class WrittenRowValues
     private readonly List<WrittenRow> _rows = [];
     private readonly Dictionary<EntityBaseCore, WrittenRow> _rowOf = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Keeps the primary key of a row the save is going to insert or update.</summary>
+    /// <summary>Keeps the primary key of a row the save sends a statement for.</summary>
     public void KeepKey(EntityBaseCore entity, IReadOnlyList<PropertyInfo> key)
     {
         var row = new WrittenRow(entity, key);
@@ -7237,6 +7401,21 @@ public sealed class WrittenRowValues
 
     /// <summary>Keeps the values of <paramref name="columns"/> as the save writes them (call <see cref="KeepKey"/> first).</summary>
     public void Keep(EntityBaseCore entity, IReadOnlyList<PropertyInfo> columns) => _rowOf[entity].Keep(columns);
+
+    /// <summary>Keeps the excluded binary columns of a written row as they are before the hooks run (call <see cref="KeepKey"/> first).</summary>
+    public void KeepBlobs(EntityBaseCore entity, IReadOnlyList<PropertyInfo> columns) => _rowOf[entity].KeepBlobs(columns);
+
+    /// <summary>Refuses the save when an excluded binary column of a written row was given another value since it was kept.</summary>
+    /// <remarks>Null and an empty array pass: they stand for a column that is not loaded, which is how a hook lets go of a blob it no longer needs.</remarks>
+    /// <param name="wasWritten">Whether a hook wrote the column of the row, which has the given key, through its context.</param>
+    /// <exception cref="SaveRefusedException">A column was given a value the save does not write.</exception>
+    public void ThrowIfBlobAssigned(Func<EntityBaseCore, PropertyInfo, object?, bool> wasWritten)
+    {
+        foreach (var row in _rows)
+        {
+            row.ThrowIfBlobAssigned(wasWritten);
+        }
+    }
 
     /// <summary>Lists the rows whose columns no longer hold the values written, with those columns.</summary>
     /// <exception cref="InvalidOperationException">The primary key of a row was changed after the save began to write.</exception>
@@ -7262,6 +7441,8 @@ public sealed class WrittenRowValues
         private readonly object?[] _keyValues = [.. key.Select(property => ColumnValueComparison.Copy(property.GetValue(entity)))];
         private IReadOnlyList<PropertyInfo> _columns = [];
         private object?[] _values = [];
+        private IReadOnlyList<PropertyInfo> _blobs = [];
+        private byte[]?[] _blobDigests = [];
 
         public EntityBaseCore Entity { get; } = entity;
 
@@ -7269,6 +7450,38 @@ public sealed class WrittenRowValues
         {
             _columns = columns;
             _values = [.. columns.Select(property => ColumnValueComparison.Copy(property.GetValue(Entity)))];
+        }
+
+        public void KeepBlobs(IReadOnlyList<PropertyInfo> columns)
+        {
+            _blobs = columns;
+            _blobDigests = [.. columns.Select(DigestOf)];
+        }
+
+        // A blob can be large, so its digest is kept rather than a copy
+        private byte[]? DigestOf(PropertyInfo column) =>
+            SqlParameterValue.Unwrap(column.GetValue(Entity)) is byte[] blob
+                ? global::System.Security.Cryptography.SHA256.HashData(blob)
+                : null;
+
+        public void ThrowIfBlobAssigned(Func<EntityBaseCore, PropertyInfo, object?, bool> wasWritten)
+        {
+            for (var index = 0; index < _blobs.Count; index++)
+            {
+                var column = _blobs[index];
+
+                if (
+                    !UnboundedBinaryColumns.IsUnset(Entity, column)
+                    && !ColumnValueComparison.AreEqual(_blobDigests[index], DigestOf(column))
+                    && !wasWritten(Entity, column, key[0].GetValue(Entity))
+                )
+                {
+                    throw new SaveRefusedException(
+                        $"The save cannot be completed: a save hook's AfterSaveAsync assigned another value to {Entity.GetType().Name}.{column.Name}, and the value would be lost. The rows are written by then, and the save does not write an unbounded binary column (UnboundedBinaryColumnAttribute) again. Write it with ISaveHookContext.WriteBinaryColumnAsync, or assign the value of a new row in BeforeSaveAsync.",
+                        [Entity]
+                    );
+                }
+            }
         }
 
         public IReadOnlyList<PropertyInfo> ChangedColumns() =>
@@ -7280,148 +7493,11 @@ public sealed class WrittenRowValues
             {
                 if (!ColumnValueComparison.AreEqual(_keyValues[index], key[index].GetValue(Entity)))
                 {
-                    throw new InvalidOperationException(
-                        $"The save cannot be completed: the primary key {Entity.GetType().Name}.{key[index].Name} was changed after the save began to write its rows (by a save hook's AfterSaveAsync, for example), so the save cannot tell which row the entity stands for. Change a key in BeforeSaveAsync, or before the save."
+                    throw new SaveRefusedException(
+                        $"The save cannot be completed: the primary key {Entity.GetType().Name}.{key[index].Name} was changed after the save began to write its rows (by a save hook's AfterSaveAsync, for example), so the save cannot tell which row the entity stands for. Change a key in BeforeSaveAsync, or before the save.",
+                        [Entity]
                     );
                 }
-            }
-        }
-    }
-}
-
-/// <summary>Collects the row versions the database assigned during a save so that they can be written back once the transaction commits.</summary>
-/// <remarks>
-/// A rowversion is assigned while the transaction is still open, so writing it straight back to the entity would leave it
-/// carrying a version that never became visible if the transaction is rolled back afterwards. The saver records the pairs
-/// here instead and <see cref="Apply"/> settles them after a successful commit. When a save hook wrote an unbounded binary
-/// column through its context, <see cref="RereadAsync"/> replaces the recorded versions of the rows written with the ones
-/// those rows hold before the commit.
-/// </remarks>
-public sealed class RowVersionCollector
-{
-    private readonly Dictionary<EntityBaseCore, byte[]> _versions = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>Records the raw row version bytes the database assigned to an entity, in place of the ones recorded before (converting them to the property type is left to <see cref="Apply"/>).</summary>
-    public void Record(EntityBaseCore entity, byte[] version) => _versions[entity] = version;
-
-    /// <summary>Returns whether <paramref name="version"/> is the one recorded for the entity.</summary>
-    public bool IsRecorded(EntityBaseCore entity, byte[] version) =>
-        _versions.TryGetValue(entity, out var recorded) && recorded.AsSpan().SequenceEqual(version);
-
-    /// <summary>Reads the version each recorded row a save hook wrote an unbounded binary column of holds now, within the save's transaction, in place of the one its statement returned</summary>
-    /// <remarks>
-    /// <para>
-    /// Called before the commit. A blob write through a hook's context (<see cref="SaveHookSession.AfterHooks.BinaryColumnWrites"/>)
-    /// may have touched a row the save wrote, and moved its version on. Only the rows the save wrote and a hook wrote a blob
-    /// of are read again (<see cref="WasBlobWritten"/>): a row of the graph the save left alone holds what was read earlier,
-    /// and a saved row only raw SQL changed keeps its returned version so that the next save reports a conflict; taking
-    /// their current version would hide those changes. A row a hook wrote both a blob and raw SQL to is read again, which
-    /// hides the raw SQL change from the next save.
-    /// </para>
-    /// <para>
-    /// The versions read still reach the entities only through <see cref="Apply"/>, after the commit, so a save that does
-    /// not commit leaves none behind. A row that is no longer there keeps the version its statement returned.
-    /// </para>
-    /// </remarks>
-    public async Task RereadAsync(
-        SaveHookSession.AfterHooks? hooks,
-        SqlConnection connection,
-        SqlTransaction transaction,
-        CancellationToken cancellationToken
-    )
-    {
-        if (hooks is null || !hooks.BinaryColumnWritten)
-        {
-            return;
-        }
-
-        foreach (var entity in _versions.Keys.ToList())
-        {
-            var metadata = EntitySaveMetadata.For(entity.GetType());
-
-            if (!WasBlobWritten(entity, metadata, hooks.BinaryColumnWrites))
-            {
-                continue;
-            }
-
-            await using var command = new SqlCommand(
-                metadata.SelectRowVersionByIdSql!,
-                connection,
-                transaction
-            );
-            metadata.BindEntityKeyParameter(command, entity);
-
-            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] version)
-            {
-                Record(entity, version);
-            }
-        }
-    }
-
-    /// <summary>Determines whether a save hook wrote an unbounded binary column of the saved row (a write to the same entity type whose key matches; any write to the type when the key is not an integer or a Guid)</summary>
-    /// <remarks>
-    /// <para>
-    /// Keys are compared in the form <see cref="IncludeKeys.Normalize"/> returns. Only integer and Guid keys are matched row by
-    /// row. SQL Server compares a string key under the column's collation, ignoring trailing spaces, and pads a
-    /// <c>binary(n)</c> key with 0x00, so an ordinal comparison could miss the row a write reached; for those keys, and for a
-    /// written key whose form differs from the row's, every saved row of the type counts as written.
-    /// </para>
-    /// </remarks>
-    private static bool WasBlobWritten(
-        EntityBaseCore entity,
-        EntitySaveMetadata metadata,
-        IReadOnlyList<(Type EntityType, object Key)> writes
-    )
-    {
-        var type = entity.GetType();
-        object? rowKey = null;
-
-        foreach (var (writtenType, writtenKey) in writes)
-        {
-            if (writtenType != type)
-            {
-                continue;
-            }
-
-            rowKey ??= IncludeKeys.Normalize(metadata.KeyProperty.GetValue(entity));
-            var written = IncludeKeys.Normalize(writtenKey);
-
-            if (rowKey is not (long or Guid) || written?.GetType() != rowKey.GetType())
-            {
-                return true;
-            }
-
-            if (rowKey.Equals(written))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Writes every recorded row version back to its entity (call only after the save transaction has committed).</summary>
-    public void Apply()
-    {
-        foreach (var (entity, version) in _versions)
-        {
-            var property = EntitySaveMetadata.For(entity.GetType()).RowVersionProperty!;
-
-            // The raw bytes are wrapped here when the property is a value object type. A value object that rejects the
-            // bytes the database assigned would otherwise fail with no indication of which property was being written
-            try
-            {
-                property.SetValue(
-                    entity,
-                    SqlValueObjectActivator.Wrap(version, property.PropertyType)
-                );
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                throw new InvalidOperationException(
-                    $"The row version the database assigned could not be written back to {entity.GetType().Name}.{property.Name} ({property.PropertyType.Name}): {ex.Message}",
-                    ex
-                );
             }
         }
     }
@@ -7518,7 +7594,7 @@ public static class EntityGraphSaver
     }
 
     /// <summary>
-    /// Arranges and writes the operations of a save within the transaction and returns the number of saved records
+    /// Arranges and writes the operations of a save within the transaction, and records on each of them what became of its row
     /// (<see cref="GraphSaveOperations.Settle"/> is left to the caller, after the commit)
     /// </summary>
     /// <remarks>
@@ -7530,29 +7606,34 @@ public static class EntityGraphSaver
     /// under a deleted row is not counted, as no DELETE is sent for it.
     /// </para>
     /// <para>
-    /// The Before hooks were all called when the operations were settled. With <paramref name="hooks"/>, the After hooks of a
-    /// row are called right after it was written. What they change in the rows already written is written once more at the end.
+    /// The Before hooks were all called when the operations were settled. With <paramref name="hooks"/>, the After hooks are
+    /// called once every row is written, in the order the rows were written, as on every backend. What they change in the rows
+    /// written is written once more at the end.
     /// </para>
     /// </remarks>
-    public static async Task<int> SaveGraphsAsync(
+    public static async Task SaveGraphsAsync(
         GraphSaveOperations operations,
         SqlConnection connection,
         SqlTransaction transaction,
         bool insertWhenUpdateMissing,
         SaveHookSession.AfterHooks? hooks,
         ConcurrencyMode mode,
-        RowVersionCollector versions,
         bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
         // The unique values the updated rows give up and the deleted rows hold are read from the database, in the save's transaction
         var stored = operations.StoredRowsToRead();
-        await ReadStoredRowsAsync(stored, connection, transaction, cancellationToken).ConfigureAwait(false);
-        operations.Arrange(stored);
 
-        var deletable = await ReadDeletableRowsAsync(
-            operations.Operations,
+        if (stored.Count == 0)
+        {
+            // No stored value decides the order, so the row the save writes first is known before anything is read
+            operations.Arrange(stored);
+        }
+
+        var found = await ReadRowsAsync(
+            operations,
+            stored,
             connection,
             transaction,
             mode,
@@ -7560,100 +7641,179 @@ public static class EntityGraphSaver
             cancellationToken
         ).ConfigureAwait(false);
 
-        // Without a hook nothing can change a row while the save writes, so there is nothing to keep
-        var written = hooks is not null && hooks.HasHooksFor(operations) ? new WrittenRowValues() : null;
-
-        if (written is not null)
+        if (stored.Count > 0)
         {
-            // Every key is kept before the first write: an After hook can also change the key of a row still to be written
-            foreach (var operation in operations.Operations)
-            {
-                if (operation.Operation != SaveOperation.Delete)
-                {
-                    written.KeepKey(operation.Entity, [EntitySaveMetadata.For(operation.Entity.GetType()).KeyProperty]);
-                }
-            }
+            operations.Arrange(stored);
         }
 
-        var rows = 0;
+        // The stored values were read before the first write: a row they were read of was there then
+        var wereThere = stored
+            .Where(row => row.Values is not null)
+            .Select(row => row.Row)
+            .ToHashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
 
         foreach (var operation in operations.Operations)
         {
-            var entity = operation.Entity;
-
-            if (operation.Operation == SaveOperation.Delete)
+            if (!operation.HasStatement)
             {
-                if (operation.HasStoredRow)
-                {
-                    rows += await DeleteStoredRowAsync(
-                        entity,
-                        connection,
-                        transaction,
-                        deletable,
-                        mode,
-                        requireAllOperations,
-                        cancellationToken
-                    ).ConfigureAwait(false);
-                }
+                operation.Outcome = SaveRowOutcome.NotWritten;
+            }
+            else if (operation.Operation == SaveOperation.Delete)
+            {
+                await DeleteStoredRowAsync(
+                    operation,
+                    connection,
+                    transaction,
+                    found,
+                    wereThere,
+                    mode,
+                    requireAllOperations,
+                    cancellationToken
+                ).ConfigureAwait(false);
+            }
+            else if (operation.Operation == SaveOperation.Insert)
+            {
+                await InsertEntityAsync(operation, connection, transaction, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                written?.Keep(entity, EntitySaveMetadata.For(entity.GetType()).NonKeyProperties);
-
-                if (operation.Operation == SaveOperation.Insert)
-                {
-                    rows += await InsertEntityAsync(
-                        entity,
-                        connection,
-                        transaction,
-                        cancellationToken,
-                        versions
-                    ).ConfigureAwait(false);
-                }
-                else
-                {
-                    var (affected, performed) = await UpdateAsync(
-                        entity,
-                        connection,
-                        transaction,
-                        insertWhenUpdateMissing,
-                        cancellationToken,
-                        mode,
-                        versions
-                    ).ConfigureAwait(false);
-                    rows += affected;
-
-                    // After fires with the operation actually performed (Insert when switched by insertWhenUpdateMissing)
-                    operation.Operation = performed;
-                }
-            }
-
-            // After fires immediately after the DML (before commit)
-            if (hooks is not null)
-            {
-                await hooks.InvokeAfterAsync(entity, operation.Operation, cancellationToken).ConfigureAwait(false);
+                await UpdateAsync(
+                    operation,
+                    connection,
+                    transaction,
+                    insertWhenUpdateMissing,
+                    cancellationToken,
+                    mode,
+                    found
+                ).ConfigureAwait(false);
             }
         }
 
-        // Looked at before anything is read by the keys the entities hold now: a changed key ends the save here
-        var changed = written?.ChangedRows() ?? [];
+        if (hooks is null)
+        {
+            return;
+        }
+
+        // A changed key ends the save here, before anything is read by the keys the entities hold now
+        var changed = await hooks.InvokeAllAsync(
+            operations,
+            static type => (EntitySaveMetadata.For(type).KeyProperty, EntitySaveMetadata.For(type).NonKeyProperties),
+            cancellationToken
+        ).ConfigureAwait(false);
 
         // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
-        await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
+        await RereadVersionsAsync(operations.Operations, hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
+
+        if (changed.Count == 0)
+        {
+            return;
+        }
+
+        var operationOf = operations.Operations.ToDictionary<GraphSaveOperation, EntityBaseCore>(
+            operation => operation.Entity,
+            ReferenceEqualityComparer.Instance
+        );
 
         foreach (var (entity, columns) in changed)
         {
-            await WriteChangedColumnsAsync(
-                entity,
-                columns,
-                connection,
-                transaction,
-                versions,
-                cancellationToken
-            ).ConfigureAwait(false);
+            await WriteChangedColumnsAsync(operationOf[entity], columns, connection, transaction, cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Reads the version each row a save hook wrote an unbounded binary column of holds now, within the save's transaction, in place of the one its statement returned</summary>
+    /// <remarks>
+    /// <para>
+    /// A blob write through a hook's context (<see cref="SaveHookSession.AfterHooks.BinaryColumnWrites"/>) may have touched a
+    /// row the save wrote, and moved its version on. Only the rows the save wrote and a hook wrote a blob of are read again
+    /// (<see cref="WasBlobWritten"/>): a row of the graph the save left alone holds what was read earlier, and a saved row only
+    /// raw SQL changed keeps its returned version so that the next save reports a conflict; taking their current version would
+    /// hide those changes. A row a hook wrote both a blob and raw SQL to is read again, which hides the raw SQL change from the
+    /// next save. A row that is no longer there keeps the version its statement returned.
+    /// </para>
+    /// </remarks>
+    private static async Task RereadVersionsAsync(
+        IReadOnlyList<GraphSaveOperation> operations,
+        SaveHookSession.AfterHooks hooks,
+        SqlConnection connection,
+        SqlTransaction transaction,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!hooks.BinaryColumnWritten)
+        {
+            return;
         }
 
-        return rows;
+        foreach (var operation in operations.Where(operation => operation.Version is not null))
+        {
+            var metadata = EntitySaveMetadata.For(operation.Entity.GetType());
+
+            if (WasBlobWritten(operation.Entity, metadata, hooks.BinaryColumnWrites))
+            {
+                await ReadVersionAsync(operation, metadata, connection, transaction, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Records the version the row holds now, within the save's transaction (a row that is no longer there keeps the one recorded).</summary>
+    private static async Task ReadVersionAsync(
+        GraphSaveOperation operation,
+        EntitySaveMetadata metadata,
+        SqlConnection connection,
+        SqlTransaction transaction,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var command = new SqlCommand(metadata.SelectRowVersionByIdSql!, connection, transaction);
+        metadata.BindEntityKeyParameter(command, operation.Entity);
+
+        if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] version)
+        {
+            operation.Version = version;
+        }
+    }
+
+    /// <summary>Determines whether a save hook wrote an unbounded binary column of the saved row (a write to the same entity type whose key matches; any write to the type when the key is not an integer or a Guid)</summary>
+    /// <remarks>
+    /// <para>
+    /// Keys are compared in the form <see cref="IncludeKeys.Normalize"/> returns. Only integer and Guid keys are matched row by
+    /// row. SQL Server compares a string key under the column's collation, ignoring trailing spaces, and pads a
+    /// <c>binary(n)</c> key with 0x00, so an ordinal comparison could miss the row a write reached; for those keys, and for a
+    /// written key whose form differs from the row's, every saved row of the type counts as written.
+    /// </para>
+    /// </remarks>
+    private static bool WasBlobWritten(
+        EntityBaseCore entity,
+        EntitySaveMetadata metadata,
+        IReadOnlyList<(Type EntityType, string PropertyName, object Key)> writes
+    )
+    {
+        var type = entity.GetType();
+        object? rowKey = null;
+
+        foreach (var (writtenType, _, writtenKey) in writes)
+        {
+            if (writtenType != type)
+            {
+                continue;
+            }
+
+            rowKey ??= IncludeKeys.Normalize(metadata.KeyProperty.GetValue(entity));
+            var written = IncludeKeys.Normalize(writtenKey);
+
+            if (rowKey is not (long or Guid) || written?.GetType() != rowKey.GetType())
+            {
+                return true;
+            }
+
+            if (rowKey.Equals(written))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Writes the columns an After hook changed in a row the save has written already, leaving alone the ones the stored row holds by now (the hook wrote them itself).</summary>
@@ -7669,14 +7829,14 @@ public static class EntityGraphSaver
     /// </para>
     /// </remarks>
     private static async Task WriteChangedColumnsAsync(
-        EntityBaseCore entity,
+        GraphSaveOperation operation,
         IReadOnlyList<PropertyInfo> columns,
         SqlConnection connection,
         SqlTransaction transaction,
-        RowVersionCollector versions,
         CancellationToken cancellationToken
     )
     {
+        var entity = operation.Entity;
         var metadata = EntitySaveMetadata.For(entity.GetType());
         var stored =
             await ReadStoredRowAsync(entity, connection, transaction, cancellationToken).ConfigureAwait(false)
@@ -7720,16 +7880,10 @@ public static class EntityGraphSaver
         if (
             metadata.RowVersionProperty is { } versionProperty
             && SqlParameterValue.Unwrap(versionProperty.GetValue(stored)) is byte[] before
-            && versions.IsRecorded(entity, before)
+            && operation.Version.AsSpan().SequenceEqual(before)
         )
         {
-            await using var command = new SqlCommand(metadata.SelectRowVersionByIdSql!, connection, transaction);
-            metadata.BindEntityKeyParameter(command, entity);
-
-            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is byte[] version)
-            {
-                versions.Record(entity, version);
-            }
+            await ReadVersionAsync(operation, metadata, connection, transaction, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -7759,34 +7913,117 @@ public static class EntityGraphSaver
             ? $"{statement[..^1]}{number};"
             : throw new InvalidOperationException($"The statement does not end with its key parameter: {statement}");
 
-    /// <summary>Reads the stored values <see cref="GraphSavePlan.StoredRowsToRead"/> listed, each row by its primary key (a row that is gone keeps null values).</summary>
-    private static async Task ReadStoredRowsAsync(
+    /// <summary>
+    /// Reads, before the first write, the stored values the order depends on, and which of the rows to update or delete are there with the
+    /// version they were read with, so that what the save itself does to a row can be told from what someone else did to it before
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Writing a row can delete or change other rows of the save: a foreign key with ON DELETE CASCADE does, and so does a
+    /// trigger. The statement of such a row then finds nothing, or a row version nobody else moved on, which is this save's
+    /// own doing and no conflict.
+    /// </para>
+    /// <para>
+    /// Only the rows whose statement could report a conflict are read for that: those guarded by their row version, and the
+    /// deletions when every operation has to take effect. The read locks them against other writers until the save ends, so a
+    /// version that has moved on by the time the row is written was moved on by this save. They are locked in the one order
+    /// all saves use (<see cref="GraphSavePlan.InLockOrder"/>); leaving out the row written first would lock it after
+    /// the others. Only when it is the one row to read is it left out: nothing is written before it.
+    /// </para>
+    /// <para>
+    /// The stored values (see <see cref="GraphSavePlan.StoredRowsToRead"/>) travel with them; a row that is gone keeps null values. When
+    /// there are none to read, the operations are arranged already.
+    /// </para>
+    /// </remarks>
+    /// <returns>The rows found of those that could report a conflict (the value tells whether the row holds the version the entity was read with).</returns>
+    private static async Task<Dictionary<EntityBaseCore, bool>> ReadRowsAsync(
+        GraphSaveOperations operations,
         IReadOnlyList<GraphSavePlan.StoredRow> stored,
         SqlConnection connection,
         SqlTransaction transaction,
+        ConcurrencyMode mode,
+        bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
+        var found = new Dictionary<EntityBaseCore, bool>(ReferenceEqualityComparer.Instance);
+        var requests = stored.ToDictionary<GraphSavePlan.StoredRow, EntityBaseCore>(
+            request => request.Row,
+            ReferenceEqualityComparer.Instance
+        );
+        var locked = operations
+            .OperationsToArrange.Where(CanConflict)
+            .Select(operation => operation.Entity)
+            .ToHashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
+
+        if (
+            stored.Count == 0
+            && locked.Count == 1
+            && locked.Contains(operations.Operations.First(operation => operation.HasStatement).Entity)
+        )
+        {
+            return found;
+        }
+
+        var rows = GraphSavePlan.InLockOrder([.. locked, .. requests.Keys.Where(row => !locked.Contains(row))]);
         await ReadByKeyAsync(
-            [.. stored.Select(request => request.Row)],
-            static (metadata, number) => NumberKeyParameter(metadata.SelectByIdSql, number),
+            rows,
+            (row, metadata, number) =>
+            {
+                var columns =
+                    requests.ContainsKey(row) ? metadata.ColumnList
+                    : IsGuarded(metadata) ? EntitySaveMetadata.QuoteIdentifier(metadata.ColumnNameByProperty[metadata.RowVersionProperty!])
+                    : "1";
+                return $"SELECT {columns} FROM {metadata.TableName}{(locked.Contains(row) ? " WITH (UPDLOCK)" : "")} WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id{number};";
+            },
             (index, metadata, reader) =>
             {
-                var row = (EntityBaseCore)metadata.SelectMaterializer(reader, metadata.SelectOrdinals(reader));
-                stored[index].Values = [.. stored[index].Properties.Select(property => property.GetValue(row))];
+                var row = rows[index];
+                object? version;
+
+                if (requests.TryGetValue(row, out var request))
+                {
+                    var values = (EntityBaseCore)metadata.SelectMaterializer(reader, metadata.SelectOrdinals(reader));
+                    request.Values = [.. request.Properties.Select(property => property.GetValue(values))];
+                    version = metadata.RowVersionProperty?.GetValue(values);
+                }
+                else
+                {
+                    version = reader.GetValue(0);
+                }
+
+                if (locked.Contains(row))
+                {
+                    found[row] =
+                        !IsGuarded(metadata)
+                        || ColumnValueComparison.AreEqual(version, metadata.RowVersionProperty!.GetValue(row));
+                }
             },
             connection,
             transaction,
             cancellationToken
         ).ConfigureAwait(false);
+
+        return found;
+
+        bool CanConflict(GraphSaveOperation operation) =>
+            operation.HasStatement
+            && operation.Operation != SaveOperation.Insert
+            && (
+                IsGuarded(EntitySaveMetadata.For(operation.Entity.GetType()))
+                || (operation.Operation == SaveOperation.Delete && requireAllOperations)
+            );
+
+        bool IsGuarded(EntitySaveMetadata metadata) =>
+            metadata.RowVersionProperty is not null && mode == ConcurrencyMode.Optimistic;
     }
 
-    /// <summary>The number of rows <see cref="ReadByKeyAsync"/> reads in one round trip (far below the 2100 parameters a command may have).</summary>
-    private const int RowsPerRead = 100;
+    /// <summary>The number of rows <see cref="ReadByKeyAsync"/> reads in one round trip: a hundred, and the one the save writes first (far below the 2100 parameters a command may have).</summary>
+    private const int RowsPerRead = 101;
 
     /// <summary>Reads rows, of any tables, by their primary keys and hands each row found to <paramref name="read"/> with its place in <paramref name="rows"/>.</summary>
     /// <remarks>
-    /// Every row has its own statement (<paramref name="selectByKey"/> builds the one of a table, whose key parameter is <c>@id</c>
+    /// Every row has its own statement (<paramref name="selectByKey"/> builds the one of a row, whose key parameter is <c>@id</c>
     /// followed by the number given), and its place in <paramref name="rows"/> tells whose it is: the database compares the
     /// keys, by its collation and padding rules, and no key read back is compared here.
     /// The statements of up to <see cref="RowsPerRead"/> rows travel together, so many rows take few round trips, and each one
@@ -7794,7 +8031,7 @@ public static class EntityGraphSaver
     /// </remarks>
     private static async Task ReadByKeyAsync(
         IReadOnlyList<EntityBaseCore> rows,
-        Func<EntitySaveMetadata, string, string> selectByKey,
+        Func<EntityBaseCore, EntitySaveMetadata, string, string> selectByKey,
         Action<int, EntitySaveMetadata, DbDataReader> read,
         SqlConnection connection,
         SqlTransaction transaction,
@@ -7812,7 +8049,7 @@ public static class EntityGraphSaver
                 var row = rows[start + place];
                 var metadata = EntitySaveMetadata.For(row.GetType());
                 var number = place.ToString(CultureInfo.InvariantCulture);
-                statements.Add(selectByKey(metadata, number));
+                statements.Add(selectByKey(row, metadata, number));
                 metadata.BindEntityKeyParameter(command, row);
                 command.Parameters[^1].ParameterName = "@id" + number;
             }
@@ -7832,84 +8069,27 @@ public static class EntityGraphSaver
         }
     }
 
-    /// <summary>
-    /// Reads, before the first write, which of the rows the save deletes are there with the version they were read with, so that a row that
-    /// is gone when its own turn comes can be told from one that was gone before
-    /// </summary>
+    /// <summary>Deletes a stored row and records what became of it.</summary>
     /// <remarks>
-    /// <para>
-    /// Writing a row can delete or change other rows of the save: a foreign key with ON DELETE CASCADE does, and so does a
-    /// trigger. The DELETE of such a row then finds nothing, or a row version nobody else moved on, which is this save's own doing and no conflict.
-    /// </para>
-    /// <para>
-    /// Only the deletions that could report a conflict are read, and the first operation is not: nothing was written before it.
-    /// The read locks the rows against other writers until the save ends, so a version that has moved on by the time the row
-    /// is deleted was moved on by this save.
-    /// </para>
+    /// A row that was there when the save began to write (<paramref name="found"/>) and is gone now went with a row this
+    /// save wrote: it counts as deleted and is no conflict. In every other case a DELETE that removes nothing is judged as it
+    /// stands. A row only the plan read (<paramref name="wereThere"/>) counts too, but takes no part in telling a conflict. No
+    /// row is read for the count alone, so one neither read is taken for a row that was gone before the save.
     /// </remarks>
-    /// <returns>The rows found (the value tells whether the row holds the version the entity was read with), each with the key it was read by.</returns>
-    private static async Task<Dictionary<EntityBaseCore, (object? Key, bool IsCurrent)>> ReadDeletableRowsAsync(
-        IReadOnlyList<GraphSaveOperation> operations,
+    private static async Task DeleteStoredRowAsync(
+        GraphSaveOperation operation,
         SqlConnection connection,
         SqlTransaction transaction,
+        Dictionary<EntityBaseCore, bool> found,
+        HashSet<EntityBaseCore> wereThere,
         ConcurrencyMode mode,
         bool requireAllOperations,
         CancellationToken cancellationToken
     )
     {
-        var found = new Dictionary<EntityBaseCore, (object? Key, bool IsCurrent)>(ReferenceEqualityComparer.Instance);
-        List<EntityBaseCore> rows =
-        [
-            .. operations
-                .Skip(1)
-                .Where(operation =>
-                    operation is { Operation: SaveOperation.Delete, HasStoredRow: true }
-                    && (requireAllOperations || IsGuarded(EntitySaveMetadata.For(operation.Entity.GetType())))
-                )
-                .Select(operation => operation.Entity),
-        ];
-
-        await ReadByKeyAsync(
-            rows,
-            (metadata, number) =>
-                $"SELECT {(IsGuarded(metadata) ? EntitySaveMetadata.QuoteIdentifier(metadata.ColumnNameByProperty[metadata.RowVersionProperty!]) : "1")} FROM {metadata.TableName} WITH (UPDLOCK) WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id{number};",
-            (index, metadata, reader) =>
-                found[rows[index]] = (
-                    metadata.KeyProperty.GetValue(rows[index]),
-                    !IsGuarded(metadata)
-                        || ColumnValueComparison.AreEqual(reader.GetValue(0), metadata.RowVersionProperty!.GetValue(rows[index]))
-                ),
-            connection,
-            transaction,
-            cancellationToken
-        ).ConfigureAwait(false);
-
-        return found;
-
-        bool IsGuarded(EntitySaveMetadata metadata) =>
-            metadata.RowVersionProperty is not null && mode == ConcurrencyMode.Optimistic;
-    }
-
-    /// <summary>Deletes a stored row and returns the number of rows deleted.</summary>
-    /// <remarks>
-    /// A row that was there when the save began to write (<paramref name="deletable"/>) and is gone now went with a row this
-    /// save wrote: it is not counted and is no conflict. In every other case a DELETE that removes nothing is judged as it
-    /// stands.
-    /// </remarks>
-    private static async Task<int> DeleteStoredRowAsync(
-        EntityBaseCore entity,
-        SqlConnection connection,
-        SqlTransaction transaction,
-        Dictionary<EntityBaseCore, (object? Key, bool IsCurrent)> deletable,
-        ConcurrencyMode mode,
-        bool requireAllOperations,
-        CancellationToken cancellationToken
-    )
-    {
+        var entity = operation.Entity;
         var metadata = EntitySaveMetadata.For(entity.GetType());
-        var wasThere =
-            deletable.TryGetValue(entity, out var read)
-            && ColumnValueComparison.AreEqual(read.Key, EntitySaveMetadata.For(entity.GetType()).KeyProperty.GetValue(entity));
+        var wasThere = found.TryGetValue(entity, out var isCurrent);
 
         // The version was compared before the first write, under a lock: only this save can have moved it on since
         var deleted = await DeleteEntityAsync(
@@ -7917,15 +8097,16 @@ public static class EntityGraphSaver
             connection,
             transaction,
             cancellationToken,
-            isGuarded: mode == ConcurrencyMode.Optimistic && !(wasThere && read.IsCurrent)
+            isGuarded: mode == ConcurrencyMode.Optimistic && !isCurrent
         ).ConfigureAwait(false);
 
         if (deleted != 0)
         {
-            return deleted;
+            operation.Outcome = SaveRowOutcome.Written;
+            return;
         }
 
-        if (wasThere && !read.IsCurrent)
+        if (wasThere && !isCurrent)
         {
             // Someone else had changed the row before the save began, whatever this save did to it afterwards
             throw RowVersionConcurrency.Conflict(metadata, entity, "delete");
@@ -7955,7 +8136,8 @@ public static class EntityGraphSaver
             throw NothingDeleted(entity);
         }
 
-        return 0;
+        operation.Outcome =
+            wasThere || wereThere.Contains(entity) ? SaveRowOutcome.GoneWithAnotherRow : SaveRowOutcome.NotWritten;
     }
 
     /// <summary>The <see cref="SaveConflictReason.NotFound"/> conflict of a deletion that removed no row, when the save requires every operation to take effect.</summary>
@@ -7966,21 +8148,21 @@ public static class EntityGraphSaver
             "delete"
         );
 
-    /// <summary>Inserts a single row, capturing the row version the database assigned when the table carries one.</summary>
-    private static async Task<int> InsertEntityAsync(
-        EntityBaseCore entity,
+    /// <summary>Inserts a single row and records it, with the row version the database assigned when the table carries one.</summary>
+    private static async Task InsertEntityAsync(
+        GraphSaveOperation operation,
         SqlConnection connection,
         SqlTransaction transaction,
-        CancellationToken cancellationToken,
-        RowVersionCollector? versions
+        CancellationToken cancellationToken
     )
     {
+        var entity = operation.Entity;
         var metadata = EntitySaveMetadata.For(entity.GetType());
 
         if (metadata.RowVersionProperty is not null)
         {
             // The INSERT returns the version the database generated; it is written back to the entity after the commit
-            var version = await ExecuteReturningAsync(
+            var (_, version) = await ExecuteReturningAsync(
                 entity,
                 meta => meta.InsertReturningEnlistedSql!,
                 static (meta, command, e) => meta.BindInsertParameters(command, e),
@@ -7989,15 +8171,12 @@ public static class EntityGraphSaver
                 cancellationToken
             ).ConfigureAwait(false);
 
-            if (version is byte[] newVersion)
-            {
-                versions?.Record(entity, newVersion);
-            }
-
-            return 1;
+            operation.Version = version;
+            operation.Outcome = SaveRowOutcome.Written;
+            return;
         }
 
-        return await ExecuteAsync(
+        var inserted = await ExecuteAsync(
             entity,
             meta => meta.InsertSql,
             static (meta, command, e) => meta.BindInsertParameters(command, e),
@@ -8005,6 +8184,7 @@ public static class EntityGraphSaver
             transaction,
             cancellationToken
         ).ConfigureAwait(false);
+        operation.Outcome = inserted != 0 ? SaveRowOutcome.Written : SaveRowOutcome.NotWritten;
     }
 
     /// <summary>Deletes a single row, guarded by the row version the entity was read with when <paramref name="isGuarded"/> is set and the table carries one, and returns the affected row count.</summary>
@@ -8042,24 +8222,37 @@ public static class EntityGraphSaver
         );
     }
 
-    /// <summary>Executes the update and returns the affected row count and the operation actually performed (Insert when switched).</summary>
-    private static async Task<(int Rows, SaveOperation Performed)> UpdateAsync(
-        EntityBaseCore entity,
+    /// <summary>Updates a single row and records it, with the operation actually performed (Insert when switched).</summary>
+    private static async Task UpdateAsync(
+        GraphSaveOperation operation,
         SqlConnection connection,
         SqlTransaction transaction,
         bool insertWhenUpdateMissing,
         CancellationToken cancellationToken,
         ConcurrencyMode mode,
-        RowVersionCollector? versions
+        Dictionary<EntityBaseCore, bool> found
     )
     {
+        var entity = operation.Entity;
         var metadata = EntitySaveMetadata.For(entity.GetType());
         int affected;
 
         if (metadata.RowVersionProperty is not null)
         {
-            // The guarded UPDATE returns the version the database generated; a null result means it matched no row
-            var version = await ExecuteReturningAsync(
+            if (found.TryGetValue(entity, out var isCurrent))
+            {
+                if (!isCurrent)
+                {
+                    // Someone else had changed the row before the save began, whatever this save did to it afterwards
+                    throw RowVersionConcurrency.Conflict(metadata, entity, "update");
+                }
+
+                // The version was compared before the first write, under a lock: only this save can have moved it on since
+                mode = ConcurrencyMode.ForceOverwrite;
+            }
+
+            // The guarded UPDATE returns the version the database generated
+            var (rows, version) = await ExecuteReturningAsync(
                 entity,
                 meta => RowVersionConcurrency.UpdateSql(meta, mode, inOwnTransaction: false),
                 (meta, command, e) => RowVersionConcurrency.BindUpdate(meta, command, e, mode),
@@ -8068,10 +8261,12 @@ public static class EntityGraphSaver
                 cancellationToken
             ).ConfigureAwait(false);
 
-            if (version is byte[] newVersion)
+            if (rows != 0)
             {
-                versions?.Record(entity, newVersion);
-                return (1, SaveOperation.Update);
+                // Without a version, a trigger of the table deleted the row the statement had updated: the entity keeps its own
+                operation.Version = version;
+                operation.Outcome = SaveRowOutcome.Written;
+                return;
             }
 
             // Nothing matched: probing the row separates "the row is gone" (handled below like any missing record) from
@@ -8105,21 +8300,17 @@ public static class EntityGraphSaver
 
         if (affected != 0)
         {
-            return (affected, SaveOperation.Update);
+            operation.Outcome = SaveRowOutcome.Written;
+            return;
         }
 
         // The record to update does not exist (e.g. deleted by another user). Depending on the policy,
         // switch to INSERT or report it as a conflict
         if (insertWhenUpdateMissing)
         {
-            var inserted = await InsertEntityAsync(
-                entity,
-                connection,
-                transaction,
-                cancellationToken,
-                versions
-            ).ConfigureAwait(false);
-            return (inserted, SaveOperation.Insert);
+            operation.Operation = SaveOperation.Insert;
+            await InsertEntityAsync(operation, connection, transaction, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         throw SaveConflictException.NotFound(
@@ -8128,8 +8319,8 @@ public static class EntityGraphSaver
         );
     }
 
-    /// <summary>Executes a write that reads back the row version inside the save's transaction, yielding <c>null</c> when it matched no row.</summary>
-    private static async Task<object?> ExecuteReturningAsync(
+    /// <summary>Executes a write that reads back the row version inside the save's transaction (see <see cref="WriteResults.ExecuteVersionAsync"/>).</summary>
+    private static async Task<(int Rows, byte[]? Version)> ExecuteReturningAsync(
         EntityBaseCore entity,
         Func<EntitySaveMetadata, string> sqlSelector,
         Action<EntitySaveMetadata, SqlCommand, EntityBaseCore> bind,

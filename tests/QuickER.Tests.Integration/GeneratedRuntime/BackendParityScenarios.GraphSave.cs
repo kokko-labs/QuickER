@@ -248,7 +248,7 @@ public static partial class BackendParityScenarios
     /// <summary>
     /// 注文 10 の明細 100・101 を読み、100 に削除の印を付けるか数量を書き換え、明細のコレクションを <paramref name="shape"/> へ
     /// 差し替えて保存する。削除の印の子を読み取り専用・固定長のコレクションが持つと、保存の後に削除した子をコレクションから
-    /// 外せないので、どの実装先も書く前に <c>InvalidOperationException</c> で断り、フックも鳴らない。List と、更新だけの子は断らない
+    /// 外せないので、どの実装先も書く前に <c>SaveRefusedException</c> で断り、フックも鳴らない。List と、更新だけの子は断らない
     /// （分岐の軸の台帳の項目 m6api-a1-readonly-collection-removed が照らす行）
     /// </summary>
     private static ParityScenario ReadOnlyCollectionWithChild(
@@ -271,7 +271,7 @@ public static partial class BackendParityScenarios
 
         if (refused)
         {
-            ops.Add(ParityExpect.Throws($"{name}-refused", "InvalidOperationException"));
+            ops.Add(ParityExpect.Throws($"{name}-refused", "SaveRefusedException"));
             ops.Add(ParityExpect.RawHooks($"{name}-fires-no-hook", []));
             ops.Add(
                 ParityExpect.StateKeys($"{name}-writes-nothing", LeftAfter(lines: [100, 101, 102]))
@@ -385,7 +385,7 @@ public static partial class BackendParityScenarios
 
     /// <summary>
     /// 同じ保存で消す Eve(5) を、書く行 <paramref name="writer"/> の外部キーが新しく指す。どの実装先も書く前に断り、何も書かない
-    /// （サーバーの側で断るので、リモートは 500）
+    /// （サーバーの側で断るリモートも、直結と同じ例外）
     /// </summary>
     private static ParityScenario NewReferenceToDeletedRow(
         string name,
@@ -399,12 +399,7 @@ public static partial class BackendParityScenarios
                 new NewRootOp("W", writer, state),
                 new NewRootOp("X", new CustomerRow(5, "Eve"), RowState.Removed),
                 new SaveManyCustomersOp(["W", "X"]),
-                ParityExpect.OutcomeByKind(
-                    $"{name}-refused",
-                    "throws InvalidOperationException",
-                    remote: ParityStep.StoreRejected,
-                    remoteEfCoreOnly: ParityStep.StoreRejected
-                ),
+                ParityExpect.Throws($"{name}-refused", "SaveRefusedException"),
                 ParityExpect.StateKeys($"{name}-rows", KeysWithCustomers(1, 2, 4, 5, 6)),
                 ParityExpect.StateRow($"{name}-referrer", "customers/6", "referrer=4"),
             ],

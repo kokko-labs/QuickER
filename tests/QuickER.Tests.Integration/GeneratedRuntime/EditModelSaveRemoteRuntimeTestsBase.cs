@@ -28,14 +28,6 @@ public abstract class EditModelSaveRemoteRuntimeTestsBase
     /// <summary>サーバー側の DI に、リモート面を転送するリポジトリを登録する（Save フックは共通部が足す）</summary>
     protected abstract void RegisterServerServices(IServiceCollection services);
 
-    /// <inheritdoc />
-    protected override void AssertRefusedAfterHooks(Exception? failure) =>
-        failure
-            .Should()
-            .BeOfType<RemoteRepositoryException>()
-            .Which.StatusCode.Should()
-            .Be(500, "断った理由はサーバーに残る");
-
     /// <summary>保存先を空にする（テストごとに空で起動するサーバーなら何もしない）</summary>
     protected abstract Task ClearStoreAsync();
 

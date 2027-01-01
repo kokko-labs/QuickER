@@ -15,12 +15,15 @@
 
 - `SaveConflictException` はリモートでも復元する。409 の `RemoteError` へ `Reason` / `EntityType` / `Key` を載せ（SaveConflict 以外では null。欠落した旧ボディは `Unknown` へ退化）、クライアントが同じプロパティを持つ例外を組み直す。楽観排他の共通の骨格は `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
 - リクエストは `ConcurrencyMode` を運ぶ（Mode の欠けた旧エンベロープは既定の Optimistic へ落ちる）。応答が運ぶ値は「保存の応答は列の値を運び位置で突き合わせる」
-- フックが飛ばした行は、保存の応答の `RemoteSaveResult.SkippedRows`（次の項目）が送ったグラフの位置で名指しする（削除でない行も、削除を飛ばした子も同じ）。クライアントの確定（`RemoteSentGraph.Accept`）は `Deleted` の行だけを外すので、削除を飛ばした子は残る（直結と同じ）
+- フックが飛ばした操作（削除でない操作も、削除を飛ばした子も同じ）は、保存の応答の行（`RemoteSavedRow.Skipped`＝`RemoteSkippedOperation`：操作・理由・フックを呼んだ順）に載る。クライアントの確定（`RemoteSentGraph.Accept`）は `Deleted` の行だけを外すので、削除を飛ばした子は残る（直結と同じ）。`SaveResult.Skipped` はその順に並べて自分のエンティティを名指す（`HookTypeName` は運ばず null）
   - キーでなく位置で名指すのは、同じキーの子を削除して足し直し、挿入だけをフックが飛ばした保存で、削除した古い子と足した子をキーで見分けられないため（削除した古い子まで残る）。
   - ガード：`BackendParityRuntimeTests` のシナリオ `remote-replace-same-key-insert-skipped-drops-deleted-child`・`remote-replace-same-key-both-skipped-keeps-deleted-child`・`remote-replace-same-key-none-skipped-inserts-new-child`・`graph-remove-children-one-skipped-by-hook`・`remote-write-back-by-position`
-- フックが飛ばした操作の報告（`SaveResult.Skipped`）は、保存の応答の `RemoteSaveResult.SkippedRows`（`RemoteSkippedRow`＝送ったグラフの `CollectAllRows` の並びの位置・操作・理由）が運ぶ。サーバーは `RemoteEntityGraph.SkippedRowsOf` で直結の `SaveResult` の飛ばしをグラフの位置へ写し、クライアントは `MatchSkippedRows` で自分のエンティティへ戻す（`HookTypeName` は運ばず null）。
-- 全件必須の保存（`SaveOptions.RequireAllOperations`）でフックが操作を断ったら、サーバーは `SaveNamingRejectedRowAsync` が断った行を送ったグラフの位置で名指しし、HTTP 422 の `RemoteError`（Type `SaveRejected`・`Operation`・`Position`・理由）で答える。409 と同じく想定内の答えなので、ログにも `OnServerError` にも渡さない。クライアントは同じ位置の自分のエンティティを名指す `SaveOperationRejectedException` を組み直す（形が合わない 422 は `RemoteRepositoryException` のまま）。OpenAPI の説明書は Save と SaveMany に 422 を宣言する。
-  - ガード：実装先の一致のシナリオ `hook-require-all-*`（Remote・RemoteEfCoreOnly）・`RemoteSaveResponseClientTests`（`Save_SkippedRows_ReportsTheSkipAndKeepsTheRow`・`Save_MismatchedRows_IsRefused`）・`OpenApiDocumentDriftTests`（422 の宣言）。
+- サーバーのフックが足した行は送ったグラフに位置が無いので、飛ばした操作の件数だけを `RemoteSaveResult.UnsentSkipped`（クライアントでは `SaveResult.UnsentSkippedCount`）で運ぶ。保存は確定しているので失敗と答えない：答えるとクライアントは送り直し、主キーをサーバーのフックが決める形では、送るたびに行が増える。
+  - ガード：`SaveHookResentRowsTests`（主キーを決める所 × サーバーの実装先）・`SaveHookAddedRowsTests`・`SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests`（SQL Server）・`RemoteSaveResponseClientTests`（`Save_SkippedOperation_IsReportedAndKeepsTheRow`・`Save_SkippedOperations_KeepTheOrderTheHooksWereCalledIn`）。
+- 全件必須の保存（`SaveOptions.RequireAllOperations`）でフックが操作を断ったら、サーバーは `SaveNamingRowsAsync` が断った行を送ったグラフの位置で名指しし、HTTP 422 の `RemoteError`（Type `SaveRejected`・`Operation`・`Position`・理由）で答える。409 と同じく想定内の答えなので、ログにも `OnServerError` にも渡さない。クライアントは同じ位置の自分のエンティティを名指す `SaveOperationRejectedException` を組み直す（位置が範囲の外の 422 は `RemoteRepositoryException` のまま）。サーバーのフックが足した行は位置もキーも運ばず、例外の `Rejected` が null になり、型の名前・操作・理由だけを例外が持つ。OpenAPI の説明書は Save と SaveMany に 422 を宣言する。
+- 保存がグラフを断る例外は `SaveRefusedException` だけで、文に型・キー・値の出る行を全部 `Rows` に持つ（投げる所が渡す。文の文字列から読み取らない）。サーバーは同じ `SaveNamingRowsAsync` で、`Rows` が全部クライアントの送った行のときだけ、理由の文と行の位置（`RemoteError.Positions`）を HTTP 422（Type `SaveRefused`）で返す。サーバーのフックが足した行が 1 つでもあれば決まった文だけを返し、理由はサーバーのログに警告で残す（`OnServerError` には渡さない）。`Rows` に入れ忘れると、サーバーの中だけの行のキーがクライアントへ漏れる。
+  - ガード：`SaveHookResentRowsTests.Save_RefusedByTheServer_NamesOnlySentRows`・`SaveHookAddedRowsTests`・`SaveHookGridTests`・`parity:flow-diagram-graph-save-refusals`（断る文は `SaveRefusedException` で投げ、文に型の名前を出す行を一覧に渡す）。文に出る行が `Rows` にあることは、断りの答えを読む網（保存の順・フックの総当たり・早見表）が `SaveRefusalRows` で確かめる。
+  - 全件必須のガード：実装先の一致のシナリオ `hook-require-all-*`（Remote・RemoteEfCoreOnly）・`RemoteSaveResponseClientTests`（`Save_SkippedOperation_IsReportedAndKeepsTheRow`・`Save_MismatchedRows_IsRefused`・`Save_Declined_IsRebuiltFromThePositions`）・`OpenApiDocumentDriftTests`（422 の宣言）。
 
 クライアントの失敗分類で落としやすい 4 点。
 

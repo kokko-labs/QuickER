@@ -59,10 +59,13 @@
 
 もう 1 つは SQL Server の系統の乱数の保存（下の節）の `BackendParitySqlServerSaveComparison` が持つ。
 
-- 結果の行（先頭）の競合の理由とキーが、基準も実装先も「単独でも競合になる行」（候補）のどれかとその行の役に合う理由の組なら同じとみなす。候補は生成器が引いた行の役だけから決める（Before のフックが飛ばさない行のうち、insertWhenUpdateMissing なしで消えた行＝NotFound と、Optimistic で版の古い行＝Modified）。観測した結果からは決めない（決めると K1 のような偽の競合まで吸い込む）。
-- 違う組が両方とも候補に入るのは候補が 2 つ以上ある保存だけなので、例外が効くのはその保存に限られる（候補の数の条件は照らし合わせがあれば冗長で、置かない）。結果の行の後ろ（行ごとの版・保存先）は等しさを求めたまま。
-- 理由：どの行の競合を報告するかは文の順で決まり、QuickER 版はグラフ保存の書く順、EF Core は 1 回の SaveChanges の中で自分で決めた順で、最初に当たらなかった行を報告する（docs の EF Core 節）。
-- 固定は `BackendParityRuntimeTests.TwoIndependentConflicts_ReportedDifferently_AreTheSame` / `BackendParityRuntimeTests.SingleIndependentConflict_ReportedDifferently_Differs` / `BackendParityRuntimeTests.OutsideTheCandidates_Differs` / `BackendParityRuntimeTests.TwoIndependentConflicts_DifferentState_Differs` / `BackendParityRuntimeTests.InsertWhenMissingAndForceOverwrite_AreNotCandidates`（DB を使わない自己検査。比べ方の例外の自己検査は 3 つとも `BackendParityRuntimeTests` に置く）。mutation 実証済み（候補の照らし合わせを外す・例外のときの後ろの行の比較を外す・飛ばした行を候補から外す条件を外す）。
+- 結果の行（先頭）が、基準も実装先も「単独でも保存が断られる理由」（候補）のどれかなら同じとみなす。候補は次の 2 種類で、生成器が引いた行の役だけから決める（観測した結果から決めると、K1 のような偽の競合まで吸い込む）。
+  - 競合：Before のフックが飛ばさない行のうち、insertWhenUpdateMissing なしで消えた行（NotFound）と、Optimistic で版の古い行（Modified）。
+  - 保存先の断り（`IsRefusedByStore`）：競合にならずに書く kit が、フックが飛ばして残る kit の code を取るか、2 つの kit が code を入れ替える。
+- 例外が効くのは候補が 2 つ以上ある保存だけ。結果の行の後ろ（行ごとの版・保存先）は等しさを求めたまま。
+- 理由：報告するのは最初に断られた文の理由で、文の順は QuickER 版と EF Core で違う（docs の「保存の流れと書く順」と EF Core 節）。
+- 競合の結果としてだけ起きる保存先の断りは候補にしない（本当の理由は 1 つ）。EF Core 版は、もう無い kit が取るはずだった code を部品が指すと、無いことを報告する前に外部キーに断られる。述語 `HidesGoneTaker` の Pending として `RandomSaveKnownSet` に載せる。
+- 固定は `BackendParityRuntimeTests` の自己検査のうち、表示名が「乱数の保存の比べ方」のもの（DB なし。主に `ConflictAndStoreRejection_AreTheSameOnlyWhenBothHold`・`TwoIndependentConflicts_ReportedDifferently_AreTheSame`）。mutation 実証済み（候補と述語の条件を 1 つずつ外す）。
 
 ### SQL Server の系統の決まった形のケースの軸
 
@@ -82,7 +85,7 @@
 
 - `BackendParitySqlServerRuntimeTests.RandomSaves_MatchBaseline`（夜間の目印・登録簿の部分 GeneratedRuntime/ParitySqlServerSaves）：生成器 `BackendParitySqlServerSaveGenerator` が種ごとに kits 3〜6 行の役（Rename / ChangeCode / TakeDeletedCode / Delete / New）・他者の変更・Before のフックの飛ばし・渡す順を乱数で引き、その後に別の乱数の列（`HandoffSeed`）で code の手放しと取り（TakeReleasedCode＝連鎖 / SwapCode / NewTakesReleasedCode＝新しい kit が無ければ 1 行足す）を重ねて（挿入する取る行が手放す行より前に来る順も作る）、グラフ保存 1 回と保存し直しを QuickER 版・EF Core・リモート（EF Core のサーバー）へ流す。保存の引数（4 通り）とフックの有無は種の番号から決める（普段の 8 種で全組）。フックが飛ばした行（削除を含む）は、手元の版が送ったときのままかも比べる（版だけが進むと、次の保存が競合にならず、他者の更新を黙って上書きする）。
 - 部品（kit_parts）の書き込みは、kits の行を並べ終えた後に 3 本目の乱数の列（`PartSeed`）で重ねる（本流と `HandoffSeed` の列は変えない）。役は、消す kit のコレクションに残してカスケードで消す・自分の kit のまま更新・単独の削除・別の kit への付け替え・新しい部品（外部キーを書くか、既定値のまま親のキーで埋めさせる）。部品を持たせる既存の kit は、code を変えない kit と後回しの kit（消す kit の code を取る）と消す kit だけで、消す行の値を取らずに code を手放す kit には持たせない（受け入れた差 H2-D1）。他者が消した部品は、どの実装先でも断られる順（code の入れ替えか、持つ kit を Before のフックが飛ばす取り）を含む保存に置かない（受け入れた差 H2-D2・`BackendParitySqlServerSaveGenerator.RefusedEverywhere`）。値を取る kit を持つ kit より前に渡す順は、書く順が直すので置く。比べ方の結果の行と候補は型の名前（KitEntity／KitPartEntity）を持ち、更新・付け替えで他者が消した部品（insertWhenUpdateMissing なし）を NotFound の候補にする。
-- 種は `QUICKER_PARITY_SQLSERVER_SAVE_SEEDS`（普段 8・夜間 400）／1 種だけは `QUICKER_PARITY_SQLSERVER_SAVE_SEED`。既知の失敗の一覧は空。夜間を 400 にするのは、部品の因子の組（まれな kit の役を書く先にする付け替えなど）が 200 種では埋まらないため。
+- 種は `QUICKER_PARITY_SQLSERVER_SAVE_SEEDS`（普段 8・夜間 400）／1 種だけは `QUICKER_PARITY_SQLSERVER_SAVE_SEED`。既知の失敗の一覧は、上の `HidesGoneTaker` の 1 項目。夜間を 400 にするのは、部品の因子の組（まれな kit の役を書く先にする付け替えなど）が 200 種では埋まらないため。
 - 作らない形は `BackendParitySqlServerSaveNotGenerated.cs` に宣言する（`tests/QuickER.Tests/TestSupport/CLAUDE.md`「作らない形の宣言」）。
 - 次元表 `BackendParitySqlServerSaveDimensions`：行ごとに 役 × 他者の変更 × 飛ばし × 同じ保存のほかの行が消えたか × 保存の引数、手放す code を取る役の行の渡す順（手放す行の前か後か）× 手放す行の他者の変更、3 因子の組（役 × ほかの行が消えたか × 保存の引数・役 × 手放す行の他者の変更 × 渡す順）。部品 1 つも 1 ケースで、部品の因子（役・他者の変更・初めの kit・書く先と初めの kit の渡す順・新しい部品の外部キーの書き方・持たせる kit の役と他者の変更と飛ばし）を持ち、kits の行の因子は None（kits の行のケースは部品の因子が None）。3 因子の組に、部品の役 × 持たせる kit の役 × 保存の引数・部品の役 × 初めの kit × 渡す順・部品の役 × 部品の他者の変更 × 保存の引数を足す。網羅しない組は Accepted の Delete × Gone（F4）と、部品の他者が消した行の削除（F4）・1 段目で code を手放す kit の部品の単独の削除（H2-D1）・入れ替える kit への他者が消した部品（H2-D2）・飛ばす kit のうち code を変えるか新しい kit を書く先にする部品（H2）（どれも生成器が作らない受け入れた差）。照合は夜間の既定の種の数でだけ行う（普段の 8 種は数えて書くだけで、K1 の組は決まった形のケースが普段の網で持つ）。
 - K1 の修正を外すと夜間の種で赤になる（mutation 実証済み）。

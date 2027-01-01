@@ -42,7 +42,7 @@ internal static partial class ParityRows
             }),
             new(
                 "flow-diagram-graph-save-refusals",
-                "グラフ保存が断る例外（The graph cannot be saved）は、どれも図の断る箱 1 つに当たる（例外を足して図に箱を足し忘れない）",
+                "グラフ保存が断る例外（The graph cannot be saved・The save cannot be completed）は、どれも図の断る箱 1 つに当たる（例外を足して図に箱を足し忘れない）",
                 ParityCompare.Multiset,
                 GraphSaveDocs.ThrownRefusals,
                 GraphSaveDocs.RegisteredRefusals
@@ -106,7 +106,7 @@ internal static partial class ParityRows
             new(
                 "graph-save-docs-probe",
                 "自己検査の行：図の矢印・色の違いを構造が出し文だけの違いを出さないこと、早見表の空きのマス・違う答え・抜けた行・"
-                    + "登録に無い列を名指しすること、1 つの箱にも当たらない例外を名指しすること",
+                    + "登録に無い列を名指しすること、1 つの箱にも当たらない例外と、文に出る行を一覧に渡さない例外を名指しすること",
                 ParityCompare.Sequence,
                 () => GraphSaveDocsProbes.Expected,
                 GraphSaveDocsProbes.Actual
@@ -126,7 +126,15 @@ internal static class GraphSaveDocs
     /// <summary>日本語版の docs</summary>
     public const string Japanese = "docs/code-generation-saving.ja.md";
 
-    private const string RefusalStart = "The graph cannot be saved: ";
+    /// <summary>断る文の始まり（行を書く前に断る文・行を書いた後に断る文）</summary>
+    private static readonly string[] RefusalStarts =
+    [
+        "The graph cannot be saved: ",
+        "The save cannot be completed: ",
+    ];
+
+    /// <summary>断る例外の型（リモートが、名指しした行から、文を外へ出してよいかを決める）</summary>
+    private const string RefusalType = "SaveRefusedException";
     private const string BeforeHooks = "graph-save-before-hooks";
     private const string AfterHooks = "graph-save-after-hooks";
 
@@ -153,6 +161,8 @@ internal static class GraphSaveDocs
         ("a save hook changed the primary key of the stored", [$"{AfterHooks}: rekeyed"]),
         ("with the marks the save hooks made, the save would run both", [$"{AfterHooks}: both"]),
         ("which the same save deletes", [$"{AfterHooks}: names_deleted"]),
+        ("was changed after the save began to write its rows", [$"{AfterHooks}: changed_in_after"]),
+        ("AfterSaveAsync assigned another value to", [$"{AfterHooks}: changed_in_after"]),
     ];
 
     /// <summary>この文を持たない断りの箱（DB の断り・行の衝突・After の例外）</summary>
@@ -161,6 +171,14 @@ internal static class GraphSaveDocs
     private static readonly Regex Quoted = new("\"[^\"]*\"", RegexOptions.CultureInvariant);
 
     private static readonly Regex Separator = new(@"^:?-+:?$", RegexOptions.CultureInvariant);
+
+    /// <summary>断る文が型の名前を出す行の変数</summary>
+    private static readonly Regex NamedRow = new(
+        @"\{(\w+)\.GetType\(\)\.Name\}",
+        RegexOptions.CultureInvariant
+    );
+
+    private static readonly Regex Identifier = new(@"\w+", RegexOptions.CultureInvariant);
 
     /// <summary>マスの頭の決まった語（長いものから当てる）</summary>
     private static readonly (GraphSaveAnswer Answer, string Japanese, string English)[] Words =
@@ -281,10 +299,51 @@ internal static class GraphSaveDocs
             .. Directory
                 .EnumerateFiles(templates, "*.scriban")
                 .Order(StringComparer.Ordinal)
-                .SelectMany(path => File.ReadAllLines(path, Encoding.UTF8))
-                .Where(line => line.Contains(RefusalStart, StringComparison.Ordinal))
-                .Select(PassageOf),
+                .Select(path => File.ReadAllLines(path, Encoding.UTF8))
+                .SelectMany(lines =>
+                    lines
+                        .Select(
+                            (line, index) =>
+                                (
+                                    Line: line,
+                                    Thrown: index == 0 ? "" : lines[index - 1],
+                                    Rows: index + 1 == lines.Length ? "" : lines[index + 1]
+                                )
+                        )
+                        .Where(at =>
+                            RefusalStarts.Any(start =>
+                                at.Line.Contains(start, StringComparison.Ordinal)
+                            )
+                        )
+                        .Select(at =>
+                            at.Thrown.Contains(RefusalType, StringComparison.Ordinal)
+                                ? RefusalOf(at.Line, at.Rows)
+                                : $"{RefusalType} でない例外で断る: {at.Line.Trim()}"
+                        )
+                ),
         ];
+    }
+
+    /// <summary>断る例外の文が当たる一節（文が型を出す行が、例外へ渡す行の一覧に無ければ、その行を名指しする）</summary>
+    /// <remarks>
+    /// サーバーは、一覧の行が全部クライアントの送った行のときだけ文を返す。一覧に無い行は、送っていない行でも文に出る。
+    /// </remarks>
+    /// <param name="message">文の行</param>
+    /// <param name="rows">次の行（例外へ渡す行の一覧）</param>
+    public static string RefusalOf(string message, string rows)
+    {
+        var handed = Identifier.Matches(rows).Select(match => match.Value).ToHashSet();
+        var leftOut = NamedRow
+            .Matches(message)
+            .Select(match => match.Groups[1].Value)
+            // 外せないコレクションの型の名前は、行ではない
+            .Where(name => name != "children" && !handed.Contains(name))
+            .Distinct()
+            .ToArray();
+
+        return leftOut.Length == 0
+            ? PassageOf(message)
+            : $"文に出る行が一覧に無い（{string.Join("・", leftOut)}）: {message.Trim()}";
     }
 
     /// <summary>断る例外の文が当たる一節（ちょうど 1 つに当たらなければ、その文を名指しする）</summary>
@@ -397,7 +456,12 @@ internal static class GraphSaveDocsProbes
         "missing-row:Alone | One",
         "extra-column:Alone | Two",
         "unknown-refusal:0",
+        "left-out-row:文に出る行が一覧に無い（owner）",
     ];
+
+    /// <summary>行 2 つの型を出す文の行（コレクションの型は行ではない）</summary>
+    private const string Naming =
+        "$\"The graph cannot be saved: {dependent.GetType().Name} is held by {owner.GetType().Name} in {children.GetType().Name}\",";
 
     private static readonly string[] Drawn =
     [
@@ -434,6 +498,7 @@ internal static class GraphSaveDocsProbes
             $"missing-row:{Read([Written[0], Written[1], "| **Other** | ✕ Before writing |"])}",
             $"extra-column:{Read(["| | One | Two |", "|---|---|---|", Written[2] + " ✓ |"])}",
             $"unknown-refusal:{GraphSaveDocs.PassageOf("The graph cannot be saved: something else")[..1]}",
+            $"left-out-row:{GraphSaveDocs.RefusalOf(Naming, "[dependent, parent]").Split(':')[0]}",
         ];
 
     private static string Compare(string from, string to) =>

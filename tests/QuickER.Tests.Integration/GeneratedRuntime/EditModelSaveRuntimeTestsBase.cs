@@ -216,10 +216,14 @@ public abstract class EditModelSaveRuntimeTestsBase
         (await ReadNameAsync(6)).Should().Be("skipped");
     }
 
-    [Fact(
-        DisplayName = "EditModel の保存: Save フックが飛ばした子の削除は、Remove でも MarkRemoved でも削除待ちのまま残る"
+    /// <summary>保存が消さずに残した子は、消した印が無いので削除待ちのまま残る。フックが飛ばした子も、保存が届かなかった子も同じ</summary>
+    /// <param name="reached">保存が子に届いてフックが削除を飛ばすか（false は <c>CascadeSave = false</c> で届かない）</param>
+    [Theory(
+        DisplayName = "EditModel の保存: Save フックが飛ばした子の削除と、保存が届かなかった子の削除は、Remove でも MarkRemoved でも削除待ちのまま残る"
     )]
-    public async Task ChildDeletionSkippedByHook_StaysPending()
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChildDeletionLeftBySave_StaysPending(bool reached)
     {
         await ResetAsync();
         var entity = (await GetWithNotesAsync(1))!;
@@ -228,10 +232,10 @@ public abstract class EditModelSaveRuntimeTestsBase
         var marked = editModel.GadgetNotes.Single(note => note.NoteId!.Value == 11);
         editModel.GadgetNotes.Remove(removed);
         marked.MarkRemoved();
-        Hooks.SkipDeleteOfNotes.UnionWith([10, 11]);
+        Hooks.SkipDeleteOfNotes.UnionWith(reached ? [10, 11] : []);
 
         Mapper.ApplyToEntity(editModel, entity, includeRemoved: true);
-        await Gadgets.SaveAsync(entity, cancellationToken: Ct);
+        await Gadgets.SaveAsync(entity, new SaveOptions { CascadeSave = reached }, Ct);
         Mapper.AcceptSaved(editModel, entity);
 
         editModel.GadgetNotes.RemovedItems.Should().Equal(removed);
@@ -1518,11 +1522,11 @@ public abstract class EditModelSaveRuntimeTestsBase
             .Which.Reason.Should()
             .Be(SaveConflictReason.NotFound);
 
-    /// <summary>Before フックが断らせた保存の例外（リモートでは、サーバーの失敗になる）</summary>
-    protected virtual void AssertRefusedAfterHooks(Exception? failure) =>
+    /// <summary>Before フックが断らせた保存の例外（リモートも、理由の文まで直結と同じ）</summary>
+    private static void AssertRefusedAfterHooks(Exception? failure) =>
         failure
             .Should()
-            .BeOfType<InvalidOperationException>()
+            .BeOfType<SaveRefusedException>()
             .Which.Message.Should()
             .StartWith("The graph cannot be saved: a save hook took the ");
 

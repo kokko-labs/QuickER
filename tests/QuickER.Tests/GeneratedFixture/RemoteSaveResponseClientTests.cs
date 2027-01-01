@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -20,9 +19,8 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 /// （ConcurrencyFixture の生成クライアント・DB とサーバーは使わない）
 /// </summary>
 /// <remarks>
-/// 値（<c>Saved</c>・<c>Unsaved</c>）と行の状態（<c>States</c>）と、飛ばした行（<c>SkippedRows</c>）・消した行（<c>Deleted</c>）は位置で
-/// 照合し、版も値が運ぶ。どれかの欄を持たない応答と、値か状態の数が行の数と合わない応答と、飛ばした行・消した行の位置が範囲の外か同じ
-/// 位置を 2 回名指す応答（別の版の QuickER で生成したサーバー）は、名指しの <see cref="InvalidOperationException"/> で断る。
+/// 応答は、送った行ごとの結果の一覧（<c>Rows</c>）を位置で照合し、版も行の値が運ぶ。一覧を持たない応答と、行の数と合わない一覧を持つ応答
+/// （別の版の QuickER で生成したサーバー）は、名指しの <see cref="InvalidOperationException"/> で断る。
 /// </remarks>
 public sealed class RemoteSaveResponseClientTests
 {
@@ -37,6 +35,39 @@ public sealed class RemoteSaveResponseClientTests
             {
                 BaseAddress = new Uri("http://localhost/quicker/"),
             }
+        );
+
+    /// <summary>グラフ保存の応答の本文</summary>
+    /// <param name="affected">保存した件数</param>
+    /// <param name="rows">送った行ごとの結果（<see cref="Row"/>）</param>
+    private static string Response(int affected, params string[] rows) =>
+        $$"""{"Affected":{{affected}},"UnsentSkipped":0,"Rows":[{{string.Join(",", rows)}}]}""";
+
+    /// <summary>応答の 1 行</summary>
+    /// <param name="outcome">保存がその行にしたこと</param>
+    /// <param name="state">保存の後の状態</param>
+    /// <param name="values">保存の後の列の値</param>
+    /// <param name="skipped">フックが飛ばした操作</param>
+    private static string Row(
+        string outcome,
+        string state = "Unchanged",
+        string values = "null",
+        string skipped = "null"
+    ) =>
+        $$"""{"Outcome":"{{outcome}}","State":"{{state}}","Values":{{values}},"Skipped":{{skipped}}}""";
+
+    /// <summary>フックが操作を飛ばした行（<see cref="Row"/>）</summary>
+    private static string SkippedRow(
+        string operation,
+        string state,
+        string values = "null",
+        int order = 0
+    ) =>
+        Row(
+            "LeftAlone",
+            state,
+            values,
+            $$"""{"Operation":"{{operation}}","Reason":null,"Order":{{order}}}"""
         );
 
     private static GadgetEntity NewGadget(int id)
@@ -57,12 +88,13 @@ public sealed class RemoteSaveResponseClientTests
     {
         var gadget = NewGadget(1);
         var repository = Client(
-            $$"""
-            {"Affected":1,
-             "SkippedRows":[],
-             "Saved":[{"GadgetId":5,"Name":"server","RowVer":"{{ValuesVersion}}"}],
-             "Unsaved":[null],"States":["Unchanged"],"Deleted":[]}
-            """
+            Response(
+                1,
+                Row(
+                    "Written",
+                    values: $$"""{"GadgetId":5,"Name":"server","RowVer":"{{ValuesVersion}}"}"""
+                )
+            )
         );
 
         await repository.SaveAsync(gadget, cancellationToken: Ct);
@@ -81,7 +113,7 @@ public sealed class RemoteSaveResponseClientTests
         var saved = NewGadget(1);
         var save = () => Client("""{"Affected":1}""").SaveAsync(saved, cancellationToken: Ct);
         (await save.Should().ThrowAsync<InvalidOperationException>()).WithMessage(
-            "*'Saved'*different versions of QuickER*"
+            "*'Rows'*different versions of QuickER*"
         );
         saved.RowState.Should().Be(RowState.Added);
 
@@ -103,21 +135,24 @@ public sealed class RemoteSaveResponseClientTests
         updated.RowVer.Value.Should().Equal([0x00]);
     }
 
-    [Fact(
-        DisplayName = "リモートの保存: SkippedRows が位置で名指す行は、飛ばした操作として結果に載り（フックの型は運ばない）、状態を残す"
+    [Theory(
+        DisplayName = "リモートの保存: フックが飛ばした操作は結果に載り（フックの型は運ばない）、その行は状態を残す。UnsentSkipped は件数だけを知らせる（無い応答は 0）"
     )]
-    public async Task Save_SkippedRows_ReportsTheSkipAndKeepsTheRow()
+    [InlineData("", 0)]
+    [InlineData(""","UnsentSkipped":2""", 2)]
+    public async Task Save_SkippedOperation_IsReportedAndKeepsTheRow(string field, int unsent)
     {
         var gadget = NewGadget(1);
         var repository = Client(
-            """
-            {"Affected":0,"SkippedRows":[{"Position":0,"Operation":"Insert","Reason":"held"}],"Saved":[null],"Unsaved":[null],"States":["Added"],"Deleted":[]}
+            $$$"""
+            {"Affected":0,"Rows":[{"Outcome":"LeftAlone","State":"Added","Values":null,"Skipped":{"Operation":"Insert","Reason":"held","Order":0}}]{{{field}}}}
             """
         );
 
         var result = await repository.SaveAsync(gadget, cancellationToken: Ct);
 
         result.Count.Should().Be(0);
+        result.UnsentSkippedCount.Should().Be(unsent);
         var skipped = result.Skipped.Should().ContainSingle().Subject;
         skipped.Entity.Should().BeSameAs(gadget);
         skipped.Key.Should().Be(GadgetIdValue.Create(1));
@@ -129,48 +164,102 @@ public sealed class RemoteSaveResponseClientTests
     }
 
     [Theory(
-        DisplayName = "リモートの保存: SkippedRows・Deleted・States が無い、範囲の外の位置か同じ位置を 2 回名指す、状態の数が違う応答は、生成し直す案内の例外で断り、手元の行を変えない"
+        DisplayName = "リモートの保存: 422 の本文が位置で名指す行は、手元の行を持つ例外になり、サーバーのフックが足した行（位置なし）は行を持たず、範囲の外の位置は RemoteRepositoryException のまま"
     )]
-    [InlineData(""","Deleted":[],"States":["Unchanged"]""", "*'SkippedRows'*")]
-    [InlineData(
-        ""","SkippedRows":[{"Position":1,"Operation":"Insert"}],"Deleted":[],"States":["Unchanged"]""",
-        "*skipped row at position 1*"
+    [InlineData("""Rejected","Operation":"Insert","Position":0""", "rejected GadgetEntity sent")]
+    [InlineData("Rejected\",\"Operation\":\"Insert\"", "rejected GadgetEntity none")]
+    [InlineData("""Rejected","Operation":"Insert","Position":1""", "remote 422")]
+    [InlineData("""Rejected","Operation":"Insert","Position":-1""", "remote 422")]
+    [InlineData("""Refused","Positions":[0]""", "refused sent")]
+    [InlineData("Refused\"", "refused none")]
+    [InlineData("""Refused","Positions":[0,1]""", "remote 422")]
+    [InlineData("""Refused","Positions":[-1]""", "remote 422")]
+    public async Task Save_Declined_IsRebuiltFromThePositions(string body, string expected)
+    {
+        var gadget = NewGadget(1);
+        var repository = new HttpGadgetRemoteRepository(
+            new HttpClient(
+                new StubHandler(
+                    $$"""
+                    {"EntityType":"GadgetEntity","Reason":"held","Message":"why","Type":"Save{{body}}}
+                    """
+                )
+                {
+                    Status = HttpStatusCode.UnprocessableEntity,
+                }
+            )
+            {
+                BaseAddress = new Uri("http://localhost/quicker/"),
+            }
+        );
+
+        var thrown = await Record.ExceptionAsync(() =>
+            repository.SaveAsync(gadget, cancellationToken: Ct)
+        );
+
+        var actual = thrown switch
+        {
+            SaveOperationRejectedException
+            {
+                Operation: SaveOperation.Insert,
+                Reason: "held",
+            } rejected => $"rejected {rejected.EntityTypeName} "
+                + (
+                    rejected.Rejected is null ? "none"
+                    : ReferenceEquals(rejected.Rejected.Entity, gadget) ? "sent"
+                    : "other"
+                ),
+            SaveRefusedException { Message: "why" } refused => "refused "
+                + (
+                    refused.Rows.Count == 0 ? "none"
+                    : refused.Rows.Count == 1 && ReferenceEquals(refused.Rows[0], gadget) ? "sent"
+                    : "other"
+                ),
+            RemoteRepositoryException remote => $"remote {remote.StatusCode}",
+            _ => $"{thrown}",
+        };
+        actual.Should().Be(expected);
+        gadget.RowState.Should().Be(RowState.Added);
+    }
+
+    [Fact(
+        DisplayName = "リモートの保存: 飛ばした操作は、行の並びでなく、フックを呼んだ順に結果へ載る"
     )]
-    [InlineData(
-        ""","SkippedRows":[{"Position":-1,"Operation":"Insert"}],"Deleted":[],"States":["Unchanged"]""",
-        "*skipped row at position -1*"
+    public async Task Save_SkippedOperations_KeepTheOrderTheHooksWereCalledIn()
+    {
+        GadgetEntity[] gadgets = [NewGadget(1), NewGadget(2), NewGadget(3)];
+        var repository = Client(
+            Response(
+                0,
+                SkippedRow("Insert", "Added", order: 2),
+                SkippedRow("Insert", "Added", order: 0),
+                SkippedRow("Insert", "Added", order: 1)
+            )
+        );
+
+        var result = await repository.SaveAsync(gadgets, cancellationToken: Ct);
+
+        result
+            .Skipped.Select(skip => skip.Entity)
+            .Should()
+            .Equal(gadgets[1], gadgets[2], gadgets[0]);
+    }
+
+    [Theory(
+        DisplayName = "リモートの保存: 行の一覧が無い、行の数と合わない、null の行を持つ応答は、数を名指しして生成し直す案内の例外で断り、手元の行を変えない"
     )]
+    [InlineData("", "*'Rows'*")]
+    [InlineData(""","Rows":null""", "*'Rows'*")]
+    [InlineData(""","Rows":[]""", "*0 'Rows' values for 1 rows*")]
+    [InlineData(""","Rows":[null]""", "*0 'Rows' values for 1 rows*")]
     [InlineData(
-        ""","SkippedRows":[{"Position":0,"Operation":"Insert"},{"Position":0,"Operation":"Update"}],"Deleted":[],"States":["Unchanged"]""",
-        "*skipped row at position 0*named twice*"
-    )]
-    [InlineData(""","SkippedRows":[],"States":["Unchanged"]""", "*'Deleted'*")]
-    [InlineData(
-        ""","SkippedRows":[],"Deleted":[1],"States":["Unchanged"]""",
-        "*deleted row at position 1*"
-    )]
-    [InlineData(
-        ""","SkippedRows":[],"Deleted":[-1],"States":["Unchanged"]""",
-        "*deleted row at position -1*"
-    )]
-    [InlineData(
-        ""","SkippedRows":[],"Deleted":[0,0],"States":["Unchanged"]""",
-        "*deleted row at position 0*named twice*"
-    )]
-    [InlineData(""","SkippedRows":[],"Deleted":[]""", "*'States'*")]
-    [InlineData(""","SkippedRows":[],"Deleted":[],"States":[]""", "*0 'States' values for 1 rows*")]
-    [InlineData(
-        ""","SkippedRows":[],"Deleted":[],"States":["Unchanged","Unchanged"]""",
-        "*2 'States' values for 1 rows*"
+        ""","Rows":[{"Outcome":"Written","State":"Unchanged","Values":{"Name":"a"}},{"Outcome":"Written","State":"Unchanged","Values":{"Name":"b"}}]""",
+        "*2 'Rows' values for 1 rows*"
     )]
     public async Task Save_MismatchedRows_IsRefused(string fields, string message)
     {
         var gadget = NewGadget(1);
-        var repository = Client(
-            $$"""
-            {"Affected":0,"Saved":[{"Name":"server"}],"Unsaved":[null]{{fields}}}
-            """
-        );
+        var repository = Client($$"""{"Affected":0{{fields}}}""");
 
         var save = () => repository.SaveAsync(gadget, cancellationToken: Ct);
 
@@ -182,36 +271,12 @@ public sealed class RemoteSaveResponseClientTests
         gadget.RowState.Should().Be(RowState.Added);
     }
 
-    [Fact(
-        DisplayName = "リモートの保存: 値の数が行の数と合わない応答は、数を名指しした例外で断り、手元の行を変えない"
-    )]
-    public async Task Save_MismatchedValueCount_IsRefused()
+    [Fact(DisplayName = "リモートの保存: 飛ばした行は、応答の値が書き戻され、状態を残す")]
+    public async Task Save_SkippedRow_WritesBackValuesAndKeepsState()
     {
         var gadget = NewGadget(1);
         var repository = Client(
-            """
-            {"Affected":1,"Saved":[{"Name":"a"},{"Name":"b"}],"Unsaved":[null]}
-            """
-        );
-
-        var save = () => repository.SaveAsync(gadget, cancellationToken: Ct);
-
-        (await save.Should().ThrowAsync<InvalidOperationException>()).WithMessage(
-            "*2 'Saved' values for 1 rows*"
-        );
-        gadget.Name.Value.Should().Be("local");
-        gadget.RowState.Should().Be(RowState.Added);
-    }
-
-    [Fact(DisplayName = "リモートの保存: 飛ばした行は、Unsaved の値が書き戻され、状態を残す")]
-    public async Task Save_SkippedRow_WritesBackUnsavedValuesAndKeepsState()
-    {
-        var gadget = NewGadget(1);
-        var repository = Client(
-            """
-            {"Affected":0,"SkippedRows":[{"Position":0,"Operation":"Insert","Reason":null}],"Saved":[null],
-             "Unsaved":[{"GadgetId":1,"Name":"hook"}],"States":["Added"],"Deleted":[]}
-            """
+            Response(0, SkippedRow("Insert", "Added", """{"GadgetId":1,"Name":"hook"}"""))
         );
 
         await repository.SaveAsync(gadget, cancellationToken: Ct);
@@ -220,16 +285,13 @@ public sealed class RemoteSaveResponseClientTests
         gadget.RowState.Should().Be(RowState.Added);
     }
 
-    [Fact(DisplayName = "リモートの保存: 削除した行は、Unsaved の値が書き戻され、Removed のまま")]
-    public async Task Save_RemovedRow_WritesBackUnsavedValuesAndStaysRemoved()
+    [Fact(DisplayName = "リモートの保存: 削除した行は、応答の値が書き戻され、Removed のまま")]
+    public async Task Save_RemovedRow_WritesBackValuesAndStaysRemoved()
     {
         var gadget = NewGadget(1);
         gadget.MarkRemoved();
         var repository = Client(
-            """
-            {"Affected":1,"SkippedRows":[],"Saved":[],
-             "Unsaved":[{"GadgetId":1,"Name":"hook-delete"}],"States":["Removed"],"Deleted":[0]}
-            """
+            Response(1, Row("Deleted", "Removed", """{"GadgetId":1,"Name":"hook-delete"}"""))
         );
 
         var result = await repository.SaveAsync(gadget, cancellationToken: Ct);
@@ -240,56 +302,41 @@ public sealed class RemoteSaveResponseClientTests
     }
 
     [Fact(
-        DisplayName = "リモートの保存: Unsaved の数が行の数と合わない応答は、数を名指しした例外で断り、手元の行を変えない"
+        DisplayName = "リモートの保存の応答: 行の結果と状態は名前で書いて JSON を往復し、知らない欄は読み捨てる"
     )]
-    public async Task Save_MismatchedUnsavedCount_IsRefused()
+    public void SaveResult_RoundTripsByNameAndIgnoresUnknownFields()
     {
-        var gadget = NewGadget(1);
-        var repository = Client(
-            """
-            {"Affected":0,"SkippedRows":[],"Saved":[null],
-             "Unsaved":[{"Name":"a"},{"Name":"b"}]}
-            """
+        var result = new RemoteSaveResult(
+            1,
+            0,
+            [
+                new RemoteSavedRow(
+                    RemoteRowOutcome.LeftAlone,
+                    RowState.Updated,
+                    new() { ["Name"] = JsonSerializer.SerializeToElement("x") },
+                    new RemoteSkippedOperation(SaveOperation.Update, "held", 3)
+                ),
+            ]
         );
-
-        var save = () => repository.SaveAsync(gadget, cancellationToken: Ct);
-
-        (await save.Should().ThrowAsync<InvalidOperationException>()).WithMessage(
-            "*2 'Unsaved' values for 1 rows*"
-        );
-        gadget.Name.Value.Should().Be("local");
-        gadget.RowState.Should().Be(RowState.Added);
-    }
-
-    [Fact(
-        DisplayName = "リモートの保存の応答: Unsaved・States・Deleted は位置でない init プロパティのまま JSON を往復し（状態は名前で書く）、知らない欄は読み捨てる"
-    )]
-    public void SaveResult_InitPropertiesRoundTripAndUnknownFieldsAreIgnored()
-    {
-        var result = new RemoteSaveResult(1, null, [null])
-        {
-            Unsaved = [new() { ["Name"] = JsonSerializer.SerializeToElement("x") }],
-            States = [RowState.Unchanged],
-            Deleted = [0],
-        };
 
         var json = JsonSerializer.Serialize(result, RemoteJson.Options);
-        var read = JsonSerializer.Deserialize<RemoteSaveResult>(json, RemoteJson.Options)!;
+        var row = JsonSerializer
+            .Deserialize<RemoteSaveResult>(json, RemoteJson.Options)!
+            .Rows.Should()
+            .ContainSingle()
+            .Subject;
 
-        json.Should().Contain("\"States\":[\"Unchanged\"]").And.Contain("\"Deleted\":[0]");
-        read.Unsaved.Should().ContainSingle().Which!["Name"].GetString().Should().Be("x");
-        read.States.Should().Equal(RowState.Unchanged);
-        read.Deleted.Should().Equal(0);
+        json.Should().Contain("\"Outcome\":\"LeftAlone\"").And.Contain("\"State\":\"Updated\"");
+        row.Should().BeEquivalentTo(result.Rows![0], options => options.Excluding(r => r.Values));
+        row.Values!["Name"].GetString().Should().Be("x");
 
-        // 知らない欄は読み捨て、無い欄は null で読む（クライアントは null の欄を断る）
+        // 知らない欄は読み捨て、無い欄は null で読む（クライアントは null の一覧を断る）
         var withUnknown = JsonSerializer.Deserialize<RemoteSaveResult>(
             """{"Affected":2,"FieldFromTheFuture":[1]}""",
             RemoteJson.Options
         )!;
         withUnknown.Affected.Should().Be(2);
-        withUnknown.Unsaved.Should().BeNull();
-        withUnknown.States.Should().BeNull();
-        withUnknown.Deleted.Should().BeNull();
+        withUnknown.Rows.Should().BeNull();
     }
 
     [Fact(DisplayName = "リモートの挿入: 応答の値（版を含む）が書き戻される")]
@@ -513,38 +560,80 @@ public sealed class RemoteSaveResponseClientTests
         const string KitValues = """{"KitId":1,"Code":"K1","Name":"server","RowVer":"CQo="}""";
         const string FirstValues = """{"PartId":110,"KitCode":"K1"}""";
         const string SecondValues = """{"PartId":111,"KitCode":"K1"}""";
+        var kitRow = Row("Written", values: KitValues);
+        var firstRow = Row("Written", values: FirstValues);
+        var secondRow = Row("Written", values: SecondValues);
+        var notReached = Row("NotReached", "Updated");
         var body = edit switch
         {
             "sent-removed-and-remove-other"
             or "sent-removed-and-unmark"
-            or "sent-removed-and-edit-then-mark-unchanged" =>
-                $$"""{"Affected":3,"SkippedRows":[],"Saved":[{{KitValues}},{{SecondValues}}],"Unsaved":[null,{{FirstValues}},null],"States":["Unchanged","Removed","Unchanged"],"Deleted":[1]}""",
-            "sent-unchanged-and-edit" =>
-                $$"""{"Affected":2,"SkippedRows":[],"Saved":[{{KitValues}},null,{{SecondValues}}],"Unsaved":[null,null,null],"States":["Unchanged","Unchanged","Unchanged"],"Deleted":[]}""",
-            "version-only" or "version-only-edit-kit" =>
-                $$"""{"Affected":3,"SkippedRows":[],"Saved":[{{KitValues.Replace("server", "local", StringComparison.Ordinal)}},{{FirstValues}},{{SecondValues}}],"Unsaved":[null,null,null],"States":["Unchanged","Unchanged","Unchanged"],"Deleted":[]}""",
-            "skipped-kit-marked-unchanged-and-edit" =>
-                $$"""{"Affected":2,"SkippedRows":[{"Position":0,"Operation":"Insert"}],"Saved":[{{KitValues}},{{FirstValues}},{{SecondValues}}],"Unsaved":[null,null,null],"States":["Unchanged","Unchanged","Unchanged"],"Deleted":[]}""",
-            "skipped-kit-edited" or "no-cascade-delete-skipped-insert" =>
-                $$"""{"Affected":2,"SkippedRows":[{"Position":0,"Operation":"Insert"}],"Saved":[null,{{FirstValues}},{{SecondValues}}],"Unsaved":[{{KitValues}},null,null],"States":["Added","Unchanged","Unchanged"],"Deleted":[]}""",
-            "skipped-sent-removed" =>
-                $$"""{"Affected":2,"SkippedRows":[{"Position":1,"Operation":"Delete"}],"Saved":[{{KitValues}},{{SecondValues}}],"Unsaved":[null,{{FirstValues}},null],"States":["Unchanged","Removed","Unchanged"],"Deleted":[]}""",
-            "no-cascade-edit-kit" or "no-cascade-sent-removed" =>
-                $$"""{"Affected":1,"SkippedRows":[],"Saved":[{{KitValues}}],"Unsaved":[null,{{FirstValues}},{{SecondValues}}],"States":["Unchanged","Unchanged","Removed"],"Deleted":[]}""",
-            "no-cascade-delete-hook-kept-kit" or "no-cascade-save-hook-kept-kit" =>
-                $$"""{"Affected":3,"SkippedRows":[],"Saved":[],"Unsaved":[{{KitValues}},{{FirstValues}},{{SecondValues}}],"States":["Unchanged","Unchanged","Unchanged"],"Deleted":[]}""",
-            "no-cascade-delete-hook-removed-kit" =>
-                $$"""{"Affected":1,"SkippedRows":[],"Saved":[{{KitValues}},null,{{SecondValues}}],"Unsaved":[null,null,null],"States":["Removed","Unchanged","Unchanged"],"Deleted":[0]}""",
-            "no-cascade-delete-skipped-kit" =>
-                $$"""{"Affected":0,"SkippedRows":[{"Position":0,"Operation":"Delete"}],"Saved":[],"Unsaved":[{{KitValues}},{{FirstValues}},{{SecondValues}}],"States":["Removed","Unchanged","Unchanged"],"Deleted":[]}""",
-            "skipped-below-removed" =>
-                $$"""{"Affected":2,"SkippedRows":[{"Position":0,"Operation":"Delete"}],"Saved":[],"Unsaved":[{{KitValues}},{{FirstValues}},{{SecondValues}}],"States":["Removed","Updated","Removed"],"Deleted":[1,2]}""",
-            "below-removed"
-            or "no-cascade-delete-below-removed"
-            or "no-cascade-save-below-removed" =>
-                $$"""{"Affected":3,"SkippedRows":[],"Saved":[],"Unsaved":[{{KitValues}},{{FirstValues}},{{SecondValues}}],"States":["Removed","Updated","Removed"],"Deleted":[0,1,2]}""",
-            _ =>
-                $$"""{"Affected":3,"SkippedRows":[],"Saved":[{{KitValues}},{{FirstValues}},{{SecondValues}}],"Unsaved":[null,null,null],"States":["Unchanged","Unchanged","Unchanged"],"Deleted":[]}""",
+            or "sent-removed-and-edit-then-mark-unchanged" => Response(
+                3,
+                kitRow,
+                Row("Deleted", "Removed", FirstValues),
+                secondRow
+            ),
+            "sent-unchanged-and-edit" => Response(
+                2,
+                kitRow,
+                Row("Kept", values: FirstValues),
+                secondRow
+            ),
+            "version-only" or "version-only-edit-kit" => Response(
+                3,
+                Row(
+                    "Written",
+                    values: KitValues.Replace("server", "local", StringComparison.Ordinal)
+                ),
+                firstRow,
+                secondRow
+            ),
+            "skipped-kit-marked-unchanged-and-edit" => Response(
+                2,
+                SkippedRow("Insert", "Unchanged", KitValues),
+                firstRow,
+                secondRow
+            ),
+            "skipped-kit-edited" or "no-cascade-delete-skipped-insert" => Response(
+                2,
+                SkippedRow("Insert", "Added", KitValues),
+                firstRow,
+                secondRow
+            ),
+            "skipped-sent-removed" => Response(
+                2,
+                kitRow,
+                SkippedRow("Delete", "Removed", FirstValues),
+                secondRow
+            ),
+            "no-cascade-edit-kit" or "no-cascade-sent-removed" or "no-cascade-save-hook-kept-kit" =>
+                Response(1, kitRow, notReached, notReached),
+            "no-cascade-delete-hook-removed-kit" or "no-cascade-delete-below-removed" => Response(
+                1,
+                Row("Deleted", "Removed", KitValues),
+                notReached,
+                notReached
+            ),
+            "no-cascade-delete-skipped-kit" => Response(
+                0,
+                SkippedRow("Delete", "Removed", KitValues),
+                notReached,
+                notReached
+            ),
+            "skipped-below-removed" => Response(
+                2,
+                SkippedRow("Delete", "Removed", KitValues),
+                Row("Deleted", "Updated", FirstValues),
+                Row("Deleted", "Removed", SecondValues)
+            ),
+            "below-removed" or "no-cascade-save-below-removed" => Response(
+                3,
+                Row("Deleted", "Removed", KitValues),
+                Row("Deleted", "Updated", FirstValues),
+                Row("Deleted", "Removed", SecondValues)
+            ),
+            _ => Response(3, kitRow, firstRow, secondRow),
         };
         var handler = new StubHandler(body)
         {
@@ -653,10 +742,10 @@ public sealed class RemoteSaveResponseClientTests
             var (edit, deleted, expected) in new (string, bool, string[])[]
             {
                 ("nothing", false, ["Unchanged in", "Updated+ in", "Removed+ in", "Added+ in"]),
-                // 消えた行でも、直接の接続と同じく、削除の印の無い行はコレクションに残る
-                ("nothing", true, ["Unchanged in", "Updated in", "Removed out", "Added in"]),
+                // 消えた行は、直接の接続と同じく、サーバーのフックが印を外していても外れる（新しい行の印のときだけ残る）
+                ("nothing", true, ["Unchanged out", "Updated out", "Removed out", "Added in"]),
                 ("edit", false, ["Updated+ in", "Updated+ in", "Removed+ in", "Added+ in"]),
-                ("edit", true, ["Unchanged in", "Updated in", "Removed out", "Added in"]),
+                ("edit", true, ["Unchanged out", "Updated out", "Removed out", "Added in"]),
                 ("remove", false, ["Removed+ in", "Removed+ in", "Removed+ in", "Removed+ in"]),
                 ("remove", true, ["Removed out", "Removed out", "Removed out", "Removed out"]),
                 ("mark-added", false, ["Added+ in", "Added+ in", "Added+ in", "Added+ in"]),
@@ -702,7 +791,7 @@ public sealed class RemoteSaveResponseClientTests
     }
 
     [Theory(
-        DisplayName = "リモートの保存: 行は応答の状態になり、待つ間に利用者が付けた状態は残り、消えた行は削除の印のときだけコレクションから外れる"
+        DisplayName = "リモートの保存: 行は応答の状態になり、待つ間に利用者が付けた状態は残り、消えた行は待つ間に印を付け直さなければコレクションから外れる"
     )]
     [MemberData(nameof(ServerStates))]
     public async Task Save_ServerStateMeetsWaitingEdit(
@@ -718,10 +807,7 @@ public sealed class RemoteSaveResponseClientTests
 
         await SaveKitAsync(
             kit,
-            $$"""
-            {"Affected":2,"SkippedRows":[],"Saved":[null,null],"Unsaved":[null,null],
-             "States":["Unchanged","{{state}}"],"Deleted":[{{(deleted ? "1" : "")}}]}
-            """,
+            Response(2, Row("Written"), Row(deleted ? "Deleted" : "Written", state)),
             () =>
             {
                 switch (edit)
@@ -754,39 +840,57 @@ public sealed class RemoteSaveResponseClientTests
     }
 
     /// <summary>
-    /// サーバーが <c>Unsaved</c> で値を運ぶ行を、保存の結果から決める（kit の下に部品 2 つ。位置は kit が 0・部品が 1 と 2）
+    /// サーバーが応答に載せる行ごとの結果と、値を運ぶかを、保存が行に付けた印と <see cref="SaveResult"/> から決める（kit の下に部品 2 つ。
+    /// 位置は kit が 0・部品が 1 と 2）
     /// </summary>
-    /// <param name="sent">送ったときの状態（kit・部品 2 つの順の頭文字：U は更新・N は変更なし・R は削除の印）</param>
+    /// <param name="sent">送ったときの状態（kit・部品 2 つの順の頭文字：U は更新・A は新しい行・N は変更なし・R は削除の印）</param>
     /// <param name="after">保存の後の状態</param>
-    /// <param name="deleted">保存が消した行の位置</param>
-    /// <param name="skipped">フックが飛ばした操作（位置と操作の頭文字：D は削除・U は更新）</param>
+    /// <param name="marks">保存が付けた印（K は残した・W は書いた・D は消した・- は印なし）</param>
+    /// <param name="deleted"><see cref="SaveResult.Deleted"/> に載る行の位置</param>
+    /// <param name="skipped">フックが飛ばした操作（位置と操作の頭文字：D は削除・U は更新。9 はサーバーのフックが足した行）</param>
     /// <param name="cascade">子へ広げる指定（S は保存・D は削除）</param>
-    /// <param name="expected">値を運ぶ行の位置</param>
+    /// <param name="expected">
+    /// 行ごとの結果（N は届かない・L は手を付けない・K は残した・W は書いた・D は消した。値を運ぶ行は大文字、運ばない行は小文字）
+    /// </param>
     [Theory(
-        DisplayName = "リモートの保存: サーバーは、変更の残る行と、削除の印で送ったのに保存が残した行の値だけを別に運ぶ"
+        DisplayName = "リモートの保存: サーバーは、保存が行に付けた印のとおりに行ごとの結果を載せ、届かない行と、親の削除と一緒に消えた変更なしの行のほかは値を運ぶ"
     )]
-    // 書いた行の値は Saved が運ぶ
-    [InlineData("UUN", "NNN", "", "", "SD", "")]
-    // 親と一緒に消えた変更なしの行は運ばない（大きい削除で応答が膨らまない）
-    [InlineData("RNN", "RNN", "012", "", "SD", "0")]
-    [InlineData("RNU", "RNU", "012", "", "SD", "02")]
-    [InlineData("RNN", "RNN", "0", "", "S", "0")]
-    // フックが印を外して残した行と、その下の行を運ぶ（子へ広がらない保存は下を歩かない）
-    [InlineData("RNU", "NNN", "", "", "SD", "012")]
-    [InlineData("RNU", "NNN", "", "", "S", "012")]
-    [InlineData("RNU", "NNU", "", "", "D", "02")]
-    [InlineData("URN", "NNN", "", "", "SD", "1")]
-    // 残した行の下で消えた行は、印があるときだけ運ぶ
-    [InlineData("RNN", "NRN", "1", "", "SD", "012")]
+    [InlineData("UUN", "NNN", "WWK", "", "", "SD", "WWK")]
+    // 親と一緒に消えた変更なしの行は値を運ばない（大きい削除で応答が膨らまない）
+    [InlineData("RNN", "RNN", "DDD", "012", "", "SD", "Ddd")]
+    [InlineData("RNU", "RNU", "DDD", "012", "", "SD", "DdD")]
+    [InlineData("RNN", "RNN", "D--", "0", "", "S", "Dnn")]
+    // フックが印を外して残した行と、その下の行（子へ広がらない保存は下を歩かない）
+    [InlineData("RNU", "NNN", "WKW", "", "", "SD", "WKW")]
+    [InlineData("RNU", "NNN", "WKW", "", "", "S", "WKW")]
+    [InlineData("RNU", "NNU", "W--", "", "", "D", "Wnn")]
+    [InlineData("URN", "NNN", "WWK", "", "", "SD", "WWK")]
+    [InlineData("RNN", "NRN", "KDK", "1", "", "SD", "KDK")]
     // 削除を飛ばした行の下は、一緒に消えるか、触られない
-    [InlineData("RNN", "RNN", "12", "0D", "SD", "0")]
-    [InlineData("RNN", "RNN", "", "0D", "S", "0")]
-    [InlineData("RNN", "RNN", "02", "1D", "SD", "0")]
+    [InlineData("RNN", "RNN", "-DD", "12", "0D", "SD", "Ldd")]
+    [InlineData("RNN", "RNN", "---", "", "0D", "S", "Lnn")]
+    [InlineData("RNN", "RNN", "D-D", "02", "1D", "SD", "DLd")]
     // 飛ばした更新は削除ではないので、残した行の下に数える
-    [InlineData("RNN", "UNN", "", "0U", "S", "012")]
-    public void ReadUnsavedValues_CarriesRowsSavedLeavesOut(
+    [InlineData("RNN", "UNN", "-KK", "", "0U", "S", "LKK")]
+    // 消えた行に、フックの飛ばした操作も付く形は、消えた行として載せる
+    [InlineData("RNN", "RNN", "DDD", "012", "1D", "SD", "Ddd")]
+    // フックが、消す親の下の新しい行を残す親へ移した：削除が及ばない保存でも、書いた行は届いている
+    [InlineData("RAN", "RNN", "DW-", "0", "", "S", "DWn")]
+    // フックがコレクションから外した行は、送った親が届いていても、保存は手を付けない
+    [InlineData("UUN", "NUN", "W-K", "", "", "SD", "WLK")]
+    [InlineData("UUN", "NNN", "W-K", "", "", "SD", "WLK")]
+    // サーバーのフックが足した行の飛ばした操作は、件数だけを運ぶ
+    [InlineData("UUN", "NNN", "WWK", "", "9U", "SD", "WWK+1")]
+    // 書くものの無い根は手を付けない。印を付けない手書きの Repository は、変更なしになった行を書いたとみなす
+    [InlineData("NNN", "NNN", "---", "", "", "SD", "LLL")]
+    [InlineData("UAN", "NNN", "---", "", "", "SD", "WWL")]
+    [InlineData("UAN", "NAN", "---", "", "", "SD", "WLL")]
+    [InlineData("UUN", "NNN", "---", "", "1U", "SD", "WLL")]
+    [InlineData("RNN", "RNN", "---", "0", "", "S", "Dnn")]
+    public void ToResponse_TellsWhatTheSaveMadeOfEachRow(
         string sent,
         string after,
+        string marks,
         string deleted,
         string skipped,
         string cascade,
@@ -797,38 +901,62 @@ public sealed class RemoteSaveResponseClientTests
         var second = NewPart(11);
         var kit = KitOf(first, second);
         EntityBaseCore[] rows = [kit, first, second];
-        Mark(sent);
-        var graph = new RemoteGraphShape([kit], cascade.Contains('S'), cascade.Contains('D'));
-        Mark(after);
+        SetStates(sent);
+        var graph = new RemoteReceivedGraph([kit], cascade.Contains('S'), cascade.Contains('D'));
+        SetStates(after);
 
-        var values = RemoteEntityGraph.ReadUnsavedValues(
-            graph,
-            [.. deleted.Select(Position)],
-            skipped.Length == 0
-                ? []
-                :
-                [
-                    new RemoteSkippedRow(
-                        Position(skipped[0]),
-                        skipped[1] == 'D' ? SaveOperation.Delete : SaveOperation.Update,
-                        null
-                    ),
-                ]
+        for (var place = 0; place < rows.Length; place++)
+        {
+            rows[place].LastSave = marks[place] switch
+            {
+                'K' => RowSaveMark.Kept,
+                'W' => RowSaveMark.Written,
+                'D' => RowSaveMark.Deleted,
+                _ => RowSaveMark.None,
+            };
+        }
+
+        var response = graph.ToResponse(
+            new SaveResult(
+                0,
+                skipped.Length == 0
+                    ? []
+                    :
+                    [
+                        new SkippedOperation(
+                            skipped[0] == '9' ? NewPart(12) : rows[skipped[0] - '0'],
+                            null,
+                            skipped[1] == 'D' ? SaveOperation.Delete : SaveOperation.Update,
+                            null,
+                            null
+                        ),
+                    ],
+                [.. deleted.Select(place => rows[place - '0'])]
+            )
         );
 
-        string.Concat(Enumerable.Range(0, values.Count).Where(place => values[place] is not null))
+        string.Concat(response.Rows!.Select(Text)).Should().Be(expected.Split('+')[0]);
+        response.UnsentSkipped.Should().Be(expected.Contains('+') ? 1 : 0);
+        response.Rows!.Select(row => row.State).Should().Equal(rows.Select(row => row.RowState));
+        response
+            .Rows!.Count(row => row.Skipped is not null)
             .Should()
-            .Be(expected);
+            .Be(skipped.Length == 0 || skipped[0] == '9' ? 0 : 1);
 
-        static int Position(char text) => text - '0';
+        static string Text(RemoteSavedRow row)
+        {
+            var letter = row.Outcome.ToString()[..1];
+            return row.Values is null ? letter.ToLowerInvariant() : letter;
+        }
 
-        void Mark(string states)
+        void SetStates(string states)
         {
             for (var place = 0; place < rows.Length; place++)
             {
                 rows[place].RowState = states[place] switch
                 {
                     'U' => RowState.Updated,
+                    'A' => RowState.Added,
                     'R' => RowState.Removed,
                     _ => RowState.Unchanged,
                 };
@@ -870,12 +998,12 @@ public sealed class RemoteSaveResponseClientTests
 
         var result = await SaveKitAsync(
             kit,
-            $$"""
-            {"Affected":2,"SkippedRows":[],"Saved":[null,{{Values(firstValues)}},{{Values(
-                secondValues
-            )}}],"Unsaved":[null,null,null],
-             "States":["Unchanged","{{firstState}}","{{secondState}}"],"Deleted":[{{deleted}}]}
-            """,
+            Response(
+                2,
+                Row("Written"),
+                Row(deleted == "1" ? "Deleted" : "Kept", firstState, Values(firstValues)),
+                Row(deleted == "2" ? "Deleted" : "Kept", secondState, Values(secondValues))
+            ),
             static () => { }
         );
 
@@ -891,13 +1019,14 @@ public sealed class RemoteSaveResponseClientTests
     [Theory(
         DisplayName = "リモートの保存: 削除が子へ広がらない保存では、消えた場所の下の行だけがそのまま残る（同じ実体のもう片方の場所の下は応答の状態になる）"
     )]
-    [InlineData("deleted", 1, "Removed Updated")]
-    [InlineData("deleted", 3, "Removed Updated")]
-    [InlineData("skipped", 1, "Removed Updated")]
-    [InlineData("skipped", 3, "Removed Updated")]
+    [InlineData("deleted", 1, "Removed/False Updated/True")]
+    [InlineData("deleted", 3, "Removed/False Updated/True")]
+    // 片方の場所だけを飛ばした行も、飛ばした行として、前の保存の印のまま残る
+    [InlineData("skipped", 1, "Removed/ Updated/True")]
+    [InlineData("skipped", 3, "Removed/ Updated/True")]
     // 根が消えれば、子にも孫にも触らない
-    [InlineData("deleted", 0, "Unchanged Unchanged")]
-    [InlineData("skipped", 0, "Unchanged Unchanged")]
+    [InlineData("deleted", 0, "Unchanged/ Unchanged/")]
+    [InlineData("skipped", 0, "Unchanged/ Unchanged/")]
     public async Task Save_OneOfTwoPlacesDeleted(string outcome, int position, string expected)
     {
         // フォルダ 1（更新）の下の 2 か所に同じフォルダ 2、その下にフォルダ 3：送る並びは 1・2・3・2・3
@@ -905,18 +1034,19 @@ public sealed class RemoteSaveResponseClientTests
         var twice = NewFolder(2, 1, child);
         var root = NewFolder(1, null, twice, twice);
         root.MarkUpdated();
-        var states = new[] { "Unchanged", "Unchanged", "Unchanged", "Unchanged", "Unchanged" };
-        states[position] = "Removed";
+        var rows = Enumerable.Repeat(Row("Kept"), 5).ToArray();
         // 削除にならなかった場所の下を、サーバーのフックが書き換えた
-        states[position == 1 ? 4 : 2] = "Updated";
-        var skippedRows =
-            outcome == "skipped" ? $$"""{"Position":{{position}},"Operation":"Delete"}""" : "";
-        var body = $$"""
-            {"Affected":1,"SkippedRows":[{{skippedRows}}],"Saved":[null,null,null,null,null],"Unsaved":[null,null,null,null,null],
-             "States":[{{string.Join(",", states.Select(state => $"\"{state}\""))}}],"Deleted":[{{(
-                outcome == "deleted" ? position.ToString(CultureInfo.InvariantCulture) : ""
-            )}}]}
-            """;
+        rows[position == 1 ? 4 : 2] = Row("Written", "Updated");
+        rows[position] =
+            outcome == "skipped" ? SkippedRow("Delete", "Removed") : Row("Deleted", "Removed");
+
+        // 削除が及ばないので、その場所の下には届かない
+        foreach (var below in position == 0 ? [1, 2, 3, 4] : new[] { position + 1 })
+        {
+            rows[below] = Row("NotReached", "Updated");
+        }
+
+        var body = Response(1, rows);
         var repository = new HttpFolderRemoteRepository(
             new HttpClient(new StubHandler(body))
             {
@@ -926,7 +1056,9 @@ public sealed class RemoteSaveResponseClientTests
 
         await repository.SaveAsync(root, new SaveOptions { CascadeDelete = false }, Ct);
 
-        $"{twice.RowState} {child.RowState}".Should().Be(expected);
+        $"{twice.RowState}/{twice.IsKeptBySave} {child.RowState}/{child.IsKeptBySave}"
+            .Should()
+            .Be(expected);
 
         static FolderEntity NewFolder(int id, int? parentId, params FolderEntity[] children)
         {
@@ -958,13 +1090,13 @@ public sealed class RemoteSaveResponseClientTests
             Checksum = [1, 2, 3],
         };
         document.MarkAdded();
-        const string Body = """
-            {"Affected":1,"SkippedRows":[],"Saved":[{"DocumentId":1,"Title":"server","Checksum":"BwgJ"}],"Unsaved":[null],
-             "States":["Unchanged"],"Deleted":[]}
-            """;
+        var body = Response(
+            1,
+            Row("Written", values: """{"DocumentId":1,"Title":"server","Checksum":"BwgJ"}""")
+        );
         var repository = new Bin.HttpDocumentRemoteRepository(
             new HttpClient(
-                new StubHandler(Body)
+                new StubHandler(body)
                 {
                     WhileWaiting = () =>
                     {
@@ -1065,10 +1197,8 @@ public sealed class RemoteSaveResponseClientTests
     )
     {
         const string Values = """{"KitId":1,"Code":"K1","Name":"server","RowVer":"CQo="}""";
-        const string Written =
-            $$"""{"Affected":1,"SkippedRows":[],"Saved":[{{Values}}],"Unsaved":[null],"States":["Unchanged"],"Deleted":[]}""";
-        const string Skipped =
-            $$"""{"Affected":0,"SkippedRows":[{"Position":0,"Operation":"Update"}],"Saved":[null],"Unsaved":[{{Values}}],"States":["Updated"],"Deleted":[]}""";
+        var written = Response(1, Row("Written", values: Values));
+        var skipped = Response(0, SkippedRow("Update", "Updated", Values));
         var kit = new KitEntity
         {
             KitId = KitIdValue.Create(1),
@@ -1081,8 +1211,8 @@ public sealed class RemoteSaveResponseClientTests
             next switch
             {
                 "first-save-failed" => null,
-                "first-save-refused" => """{"Affected":1,"SkippedRows":[]}""",
-                _ => Written,
+                "first-save-refused" => """{"Affected":1}""",
+                _ => written,
             },
             () => kit.Name = NameValue.Create("mine")
         );
@@ -1091,7 +1221,7 @@ public sealed class RemoteSaveResponseClientTests
         switch (next)
         {
             case "save-skipped":
-                await SaveAsync(Skipped, static () => { });
+                await SaveAsync(skipped, static () => { });
                 break;
             case "save-failed":
                 await SaveAsync(null, static () => { });

@@ -6116,7 +6116,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             // The navigations EF Core fixed up go back first, so only the deleted children leave the collections
             navigations.Restore();
             plain.Settle();
-            return SaveHookSession.ResultOf(null, rowsWithoutHooks, plain);
+            return SaveHookSession.ResultOf(null, plain, rowsWithoutHooks);
         }
 
         var hooks = hasHooks ? new SaveHookSession(_saveHooks!, requireAllOperations) : null;
@@ -6299,7 +6299,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         // After a successful save, settle the state of the rows written (Added/Updated → Unchanged)
         operations.Settle();
-        return SaveHookSession.ResultOf(hooks, rows, operations);
+        return SaveHookSession.ResultOf(hooks, operations, rows);
 
         // The entry of a row (null for a new row below a deleted one, which has no row to delete). A row deleted through an
         // unchanged second instance is deleted by the entry of the instance the context tracks, if it tracks one
@@ -6583,11 +6583,16 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         foreach (var op in operations)
         {
-            if (op.Operation != SaveOperation.Delete)
+            // A new row below a deleted one has no entry, and no statement was sent for it
+            if (op.Entry is { } entry)
             {
-                var (keys, columns) = _writtenProperties.GetOrAdd(op.Entry!.Metadata, WrittenPropertiesOf);
+                var (keys, columns) = _writtenProperties.GetOrAdd(entry.Metadata, WrittenPropertiesOf);
                 written.KeepKey(op.Entity, keys);
-                written.Keep(op.Entity, columns);
+
+                if (op.Operation != SaveOperation.Delete)
+                {
+                    written.Keep(op.Entity, columns);
+                }
             }
         }
 

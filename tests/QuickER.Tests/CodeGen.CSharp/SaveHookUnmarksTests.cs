@@ -31,34 +31,25 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
     private static readonly KnownFailureSet Known = new(
         EngineIds.GeneratedRuntime,
         [
-            Pending(
-                "消した行の印を外す",
-                GraphSaveRedesignSlices.Record,
-                mismatch =>
-                    mismatch.Expected == UnmarkOutcome.WritesAsMarked
-                    && mismatch.Case.DeletesTarget
-                    && mismatch.Difference == $"1 回目 {GoneRowStays}"
+            new(
+                KeepsUnmarked,
+                KnownKind.Pending,
+                GraphSaveRedesignSlices.EfCore,
+                null,
+                Scope,
+                KnownMatch.Predicate,
+                Predicate: failure =>
+                    failure.Source is Mismatch { Backend: HookBackend.EfCoreSqlite } mismatch
+                    && mismatch.Difference.StartsWith(Retry, StringComparison.Ordinal)
             ),
         ]
     );
 
-    private const string NotRefused = "断らない";
-    private const string GoneRowStays = "消えた行が、変更なしで手元に残る";
+    private const string KeepsUnmarked = "EF Core は、断った保存でフックが外した印を戻さない";
 
-    private static KnownEntry Pending(
-        string finding,
-        string fixedIn,
-        Func<Mismatch, bool> predicate
-    ) =>
-        new(
-            finding,
-            KnownKind.Pending,
-            fixedIn,
-            null,
-            Scope,
-            KnownMatch.Predicate,
-            Predicate: failure => predicate((Mismatch)failure.Source!)
-        );
+    private const string NotRefused = "断らない";
+
+    private const string Retry = "やり直し";
 
     /// <summary>項目ごとの、当たる組の集まり</summary>
     private static readonly IReadOnlyDictionary<string, string> Spreads = new Dictionary<
@@ -66,7 +57,7 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
         string
     >
     {
-        ["消した行の印を外す"] = "496 組 0868fe1fa58baf09",
+        [KeepsUnmarked] = "60 組 e72e98b34f8fb685",
     };
 
     [Fact(
@@ -98,7 +89,13 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
                 var outcome = SaveHookUnmarks.ExpectedOf(hookCase);
                 expected[outcome] = expected.GetValueOrDefault(outcome) + 1;
 
-                foreach (var backend in SaveHookGrid.Backends)
+                // リモートのクライアントは、断られた保存の手元の行に触らない。断る組の 1 つの形で確かめる
+                IEnumerable<HookBackend> backends =
+                    outcome == UnmarkOutcome.Refuses && hookCase.Shape == HookShape.All[0]
+                        ? [.. SaveHookGrid.Backends, HookBackend.Remote]
+                        : SaveHookGrid.Backends;
+
+                foreach (var backend in backends)
                 {
                     var saves = await RunAsync(hooks, backend, hookCase, null);
                     log.Write(() => HookSave.LineOf(backend, hookCase, saves));
@@ -116,9 +113,20 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
                                 },
                                 outcome == UnmarkOutcome.KeepsRow ? 0 : Never
                             );
-                    var difference = control is null
-                        ? DifferenceFromRefusal(saves[0])
-                        : DifferenceOf(backend, control, saves);
+                    var difference =
+                        control is null ? DifferenceFromRefusal(saves[0])
+                        // 断られた保存は印を戻すので、行は印を外して渡した保存と違う
+                        : control[0].IsAccepted ? DifferenceOf(backend, control, saves)
+                        : saves[0].IsAccepted || control[0].Stored != saves[0].Stored ? NotRefused
+                        : null;
+
+                    if (difference is null && control is null or [{ IsAccepted: false }, ..])
+                    {
+                        difference = DifferenceOfRetry(
+                            await RunAsync(hooks, backend, hookCase with { Skips = false }, Never),
+                            saves
+                        );
+                    }
 
                     if (difference is null)
                     {
@@ -160,6 +168,51 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
         coverage
             .Report()
             .AssertGaps(CoverageGap.Set(EngineIds.GeneratedRuntime, []), Scope, output: output);
+    }
+
+    /// <remarks>
+    /// 新しい行の印は、消した後にもう一度足すという指定なので、行はコレクションに残り、次の保存が足す。
+    /// リモートでは、サーバーのフックが付けた印が手元の行へ返るので、答えは直結と同じになる。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Save フック] 消した子に After が新しい行の印を付けたら、コレクションに残り、次の保存が足す"
+    )]
+    [InlineData(nameof(HookBackend.AdoSqlite))]
+    [InlineData(nameof(HookBackend.InMemory))]
+    [InlineData(nameof(HookBackend.EfCoreSqlite))]
+    [InlineData(nameof(HookBackend.Remote))]
+    public async Task Save_KeepsDeletedChildrenMarkedAddedInAfter(string backendName)
+    {
+        var backend = Enum.Parse<HookBackend>(backendName);
+
+        foreach (var shape in HookShape.All.Where(shape => !shape.Array))
+        {
+            await using var hooks = HookWorld.Create(shape);
+            var hookCase = new HookCase(
+                HookTiming.After,
+                HookMove.MarkAdded,
+                SaveOperation.Delete,
+                RowState.Removed,
+                HookPlace.SelfChild,
+                HookNeighbour.None,
+                shape
+            );
+            var saves = await RunAsync(hooks, backend, hookCase, null);
+            string[] children =
+            [
+                .. saves.Select(save =>
+                    $"{save.Answer} DB {save.Stored.Split(' ').Count(row => row.StartsWith("c11=", StringComparison.Ordinal))}"
+                    + $" グラフ {save.Graph.Split(' ').SingleOrDefault(row => row.StartsWith("c11=", StringComparison.Ordinal))?.Split('/')[1] ?? "-"}"
+                ),
+            ];
+
+            children
+                .Should()
+                .Equal(
+                    ["accepted DB 0 グラフ Added", "accepted DB 1 グラフ Unchanged"],
+                    $"{shape}：{string.Join(" ‖ ", saves)}"
+                );
+        }
     }
 
     /// <remarks>
@@ -291,6 +344,17 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
         : save.Stored != save.StoredBefore ? "書いた行が残る"
         : null;
 
+    /// <summary>断られた保存のやり直しが、フックの無い 1 回目の保存と同じ行を書くか</summary>
+    /// <remarks>断った後も印が外れたままだと、やり直しはその行を変更なしとみなし、書かないまま成功で返す。</remarks>
+    private static string? DifferenceOfRetry(
+        IReadOnlyList<HookSave> plain,
+        IReadOnlyList<HookSave> saves
+    ) =>
+        plain[0].IsAccepted != saves[1].IsAccepted
+            ? $"{Retry} {plain[0].Answer} → {saves[1].Answer}"
+        : plain[0].Stored != saves[1].Stored ? $"{Retry}の後の DB の行"
+        : null;
+
     /// <summary>続けた保存の、通ったか・DB の行・グラフの行を比べる</summary>
     private static string? DifferenceOf(
         HookBackend backend,
@@ -318,23 +382,29 @@ public sealed class SaveHookUnmarksTests(ITestOutputHelper output)
                 return null;
             }
 
-            if (left.Graph != right.Graph)
+            if (left.Graph != right.Graph && !DiffersOnlyInMarkOfGoneRow(left, right))
             {
-                return $"{index + 1} 回目 {(LeavesOnlyGoneRow(left, right) ? GoneRowStays : "グラフの行")}";
+                return $"{index + 1} 回目 グラフの行";
             }
         }
 
         return null;
     }
 
-    /// <summary>グラフの違いが、変更なしになった 1 行だけか（印を外さなければ、消した印のままか、一覧から外れている行）</summary>
-    private static bool LeavesOnlyGoneRow(HookSave control, HookSave save)
+    /// <summary>グラフの違いが、消えた 1 行の印だけか（印を外さなければ渡した印のまま、外せば変更なしで、同じ所に残る）</summary>
+    /// <remarks>消えた行がコレクションから外れる組では、比べる相手にその行が無いので、残っていれば違いになる。</remarks>
+    private static bool DiffersOnlyInMarkOfGoneRow(HookSave control, HookSave save)
     {
         var expected = control.Graph.Split(' ').ToList();
         var extra = save.Graph.Split(' ').Where(row => !expected.Remove(row)).ToList();
-        return expected.Count <= 1
-            && extra is [var row]
-            && row.EndsWith($"/{nameof(RowState.Unchanged)}", StringComparison.Ordinal)
-            && expected.All(left => left.Split('=')[0] == row.Split('=')[0]);
+        return expected is [var gone]
+            && extra is [var kept]
+            && !save
+                .Stored.Split(' ')
+                .Any(row =>
+                    row.StartsWith(gone[..(gone.IndexOf('=') + 1)], StringComparison.Ordinal)
+                )
+            && kept.EndsWith($"/{nameof(RowState.Unchanged)}", StringComparison.Ordinal)
+            && gone[..gone.LastIndexOf('/')] == kept[..kept.LastIndexOf('/')];
     }
 }

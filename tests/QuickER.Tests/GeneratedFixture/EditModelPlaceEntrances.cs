@@ -380,7 +380,7 @@ internal static class PlEntrances
         Subscribes("EditModelBaseCore.ErrorsChanged"),
         // Mapper（ランタイムの型が宣言する口）
         Hand(
-            "MapperBaseCore<TEntity, TEditModel>.AcceptSaved(TEditModel, TEntity, Boolean)",
+            "MapperBaseCore<TEntity, TEditModel>.AcceptSaved(TEditModel, TEntity)",
             [PlEvent.SaveAccepted],
             PlOp.AcceptSaved,
             EmAccept.AcceptSaved,
@@ -390,7 +390,7 @@ internal static class PlEntrances
             Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Accept, "AcceptSaved")),
         },
         Hand(
-            "MapperBaseCore<TEntity, TEditModel>.AcceptSaved(EditModelCollection<TEditModel>, IEnumerable<TEntity>, Func<TEntity, Boolean>)",
+            "MapperBaseCore<TEntity, TEditModel>.AcceptSaved(EditModelCollection<TEditModel>, IEnumerable<TEntity>)",
             [PlEvent.SaveAccepted],
             PlOp.AcceptSaved,
             EmAccept.AcceptSavedInTwoSaves

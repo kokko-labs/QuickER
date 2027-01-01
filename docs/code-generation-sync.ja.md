@@ -425,6 +425,11 @@ await SyncLocalTracking.WriteUntrackedAsync(
 生成の接続ファクトリは busy timeout を接続文字列の `Default Timeout`（指定しなければ 30 秒）から取ります。
 同期は保存が戻ってから始めてください。
 
+**`TransactionScope` の中では、同期は始まりません。**
+ローカルの SQLite は囲みに加わらないので、囲みが巻き戻ると、サーバーに無い変更を送信済みとして持つことになります。
+そのため、どの入口も始めに `InvalidOperationException` で断ります。
+囲みの外で呼ぶか、`TransactionScopeOption.Suppress` で作った囲みの中で呼んでください。
+
 包んだ接続ファクトリの読み取り専用の接続は、変更の記録がそろっていれば開けます。
 例外は、コミットされた書き込みがトリガーの見る印を立てたまま残した DB で、印を戻すには書き込みが要るので断られます。
 

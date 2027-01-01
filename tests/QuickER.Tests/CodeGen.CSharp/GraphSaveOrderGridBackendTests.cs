@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using QuickER.Runtime;
 using QuickER.Tests.TestSupport.Engines;
 using Xunit;
 
@@ -604,6 +605,34 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         KnownCaseLedger.ThrowIfAny(problems);
     }
 
+    /// <summary>EF Core 版だけが数える行（変更が無く、消す行をグラフの親でない外部キーで指していて、連鎖で消える行）の数</summary>
+    /// <remarks>
+    /// EF Core 版の件数は SaveChanges の数で、変更追跡が連鎖で消した行も入る。
+    /// 件数を同じ記録から数えるのは <see cref="GraphSaveRedesignSlices.EfCore"/>。
+    /// </remarks>
+    private static int CascadedUnchanged(GridCase gridCase, GridForeignKeyRule rule)
+    {
+        return rule != GridForeignKeyRule.Cascade
+            ? 0
+            : Enumerable
+                .Range(0, gridCase.Rows.Count)
+                .Count(at =>
+                    gridCase.Rows[at] is { State: RowState.Unchanged, StoredLink: >= 0 } row
+                    && !gridCase.IsDeleted(at)
+                    && gridCase.IsDeleted(row.StoredLink)
+                    && HasChangesUnder(gridCase.SelfAndAbove(at).Last())
+                );
+
+        // 変更の無いグラフは追跡されない
+        bool HasChangesUnder(int root) =>
+            Enumerable
+                .Range(0, gridCase.Rows.Count)
+                .Any(at =>
+                    gridCase.Rows[at].State != RowState.Unchanged
+                    && gridCase.SelfAndAbove(at).Last() == root
+                );
+    }
+
     /// <summary>組を 3 つの実装先で保存し、網の計画・店と違う所を集める</summary>
     private async Task CompareAsync(
         GridWorld world,
@@ -629,7 +658,7 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
             }
 
             var order = GridPlan.OrderOf(gridCase);
-            var (outcome, row) = GridStore.Run(gridCase, rule, order);
+            var (outcome, _) = GridStore.Run(gridCase, rule, order);
             var kind = KindOf(gridCase, rule, order, outcome);
             IReadOnlyList<int>? asked = null;
 
@@ -658,22 +687,28 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                     );
                 }
 
-                // After は書いた順に呼ぶ。QuickER 版は 1 行書くたびに呼ぶので断られた行の手前で終わり、インメモリは
-                // 一意制約を見る前に全部呼び、EF Core は全部の文が通った後に呼ぶ
-                var written = backend switch
-                {
-                    GridBackend.AdoSqlite => save.IsAccepted
-                        ? order
-                        : order.TakeWhile(at => at != row),
-                    GridBackend.InMemory => order,
-                    _ => save.IsAccepted ? order : [],
-                };
+                // After は、全部の行を書いた後に、書いた順に呼ぶ。インメモリは、一意制約を見る前に呼ぶ
+                IReadOnlyList<int> written =
+                    save.IsAccepted || backend == GridBackend.InMemory ? order : [];
 
                 if (!save.After.SequenceEqual(written))
                 {
                     mismatches.Add(
                         $"{backend}: After の順（{save.Answer}）",
                         $"{gridCase.Describe()} ｜ 網 {Show(order)} ｜ After {Show(save.After)}"
+                    );
+                }
+
+                // 件数は、文を流した行の数（同じ保存の連鎖で先に消えた行も数える）
+                var count =
+                    order.Count
+                    + (backend == GridBackend.EfCoreSqlite ? CascadedUnchanged(gridCase, rule) : 0);
+
+                if (save.IsAccepted && save.Count != count)
+                {
+                    mismatches.Add(
+                        $"{backend}: 件数（{save.Count - count:+0;-0}）",
+                        $"{gridCase.Describe()} ｜ 網 {Show(order)} ｜ 件数 {save.Count}"
                     );
                 }
 

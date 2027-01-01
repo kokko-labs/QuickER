@@ -100,9 +100,11 @@ Mapper が組み立てた Entity ごとに、保存の後の状態を見ます�
 - 削除した行の後始末は[行の削除](#行の削除-remove-と-markremoved)のとおりです。
   削除したルートは `Removed` のまま残ります。
   削除した単一のカスケード子も同じです。
-- ルートの Entity からは、フックが削除を飛ばしたかが分かりません。
-  飛ばしたときは `AcceptSaved(editModel, entity, deletionSkipped)` に `deletionSkipped: true` を渡し、ルートのコレクションは `AcceptSaved(editModels, entities, deletionSkipped)` に削除を飛ばした要素を返す述語を渡してください。
-  引数を渡さなければ、どの削除も済んだとみなします。
+- フックがルートの削除を飛ばしたときも、ルートは削除待ちのまま残り、次の保存がもう一度削除を試みます。
+  削除が済んだかは、保存が Entity に残した記録で決まるので、渡す引数はありません。
+- 削除が済んだとみなすのは、グラフ保存が消した行だけです。
+  削除の印の行を自前の SQL・`DeleteAsync`・自分で書いた Repository で消したときは、`AcceptSaved` を呼んでも削除待ちのまま残るので、`editModel.AcceptChanges()` を呼んでください。
+  Repository を生成せず、Entity と EditModel だけを生成した構成では、どの保存も自分で書いたものなので、いつもこの形です。
 
 **保存の間の変更は、保留のまま残ります。**
 グラフを組み立てた後、`AcceptSaved` の前に行った編集・`MarkRemoved()`・`Remove()` は、その保存に入りません。
@@ -298,7 +300,7 @@ line.BindingOrderId = to.BindingOrderId;  // 外部キーは自動では変わ�
 足してから外しても、単一のカスケード子として別の親へ代入しても同じです。
 外している間の編集と、行の下の子はそのまま残ります。
 
-- 外部キーを直し忘れると、グラフ保存が行と両方の値を名指しした `InvalidOperationException` で断り、何も書きません。
+- 外部キーを直し忘れると、グラフ保存が行と両方の値を名指しした `SaveRefusedException` で断り、何も書きません。
   保存は外部キーの列を書くので、合わせずに通すと画面と DB で親が食い違います。
   移す順は問いません。
   単一のカスケード子の元の側を先に null にしても、同じ親を 2 本の外部キーで参照する行をその親の 2 つのコレクションの間で移しても断ります。
@@ -560,6 +562,10 @@ var result = await orders.SaveAsync(order);     // RowState に従い INSERT / U
 `Count` は保存が書いた行の数で、`Skipped` は Save フックが飛ばした操作の一覧です（[Before とスキップの意味論](#before-とスキップの意味論)を参照）。
 `Deleted` は、保存が削除したエンティティの一覧です。
 行が無かった削除は `Count` に数えませんが、そのエンティティは `Deleted` に入ります。
+同じ保存のほかの削除に連れられて、外部キーの `ON DELETE CASCADE` で先に消えた行は、削除した行として `Count` に数えます。
+ただし QuickER 版 Repository の SQLite と、行バージョン列の無い SQL Server の表では、次の行を数えないので、`Count` がその分だけ少なくなります。
+トリガーが先に消した行、保存に入っていない行を挟んだ連鎖で消えた行、主キーが外部キーを兼ねる表の一部の行です。
+どの場合も、行は正しく消えています。
 外部キーの `ON DELETE` やトリガーで DB が自分で消した行は、`Deleted` に入りません。
 省略できる 2 つ目の引数は `SaveOptions` で、そのプロパティが保存のカスケードと、行が無いとき・並行の変更・飛ばした操作の扱いを決めます。
 プロパティは `CascadeSave` と `CascadeDelete`（どちらも既定は `true`）、`InsertWhenUpdateMissing`、`Mode`、`RequireAllOperations` です。
@@ -581,8 +587,13 @@ await orders.SaveAsync(order, keepChildren);
 **保存で削除した子は親のコレクションから外れます。**
 保存が成功すると、`Removed` の子は、保存で残った親のコレクションから外れ、子自身は `Removed` のままです。
 持っていた参照からは、削除されたことが分かります。
+After フックが、保存の消した子の印を外しても、子はコレクションから外れます。
+子の状態は、フックが付けたままになります。
+フックが新しい行の印（`MarkAdded()`）を付けた子だけはコレクションに残り、次の保存がもう一度挿入します。
 コレクションに残したままだと、同じグラフを次に保存したときに、もう一度削除されます。
-保存で残る親が、項目を外せないコレクション（配列や `ReadOnlyCollection<T>` など）に削除する子を持っていると、何も書く前に `InvalidOperationException` で断ります（こうした子は `List<T>` に持ってください）。
+保存で残る親が、項目を外せないコレクション（配列や `ReadOnlyCollection<T>` など）に削除する子を持っていると、何も書く前に `SaveRefusedException` で断ります（こうした子は `List<T>` に持ってください）。
+リモートで、サーバーの Save フックがそうした子に削除の印を付けたときだけは、保存が成功し、手元のコレクションに子が `Removed` のまま残ります（サーバーは子をいつもリストで受け取ります）。
+同じグラフの次の保存は送る前に断られるので、その前に読み直してください。
 Save フックが飛ばした子は削除されていないので、コレクションに残ります。
 単一のカスケードの子は外れるコレクションが無いので、`Removed` のままナビゲーションに残ります。
 保存が確定したら null を代入してください。
@@ -593,7 +604,7 @@ Save フックが飛ばした子は削除されていないので、コレクシ
 グラフ保存は何かを書く前、Save フックを走らせる前に、保存する行を確かめます。
 保存する行はルートとそのカスケードの子と、`CascadeDelete` のときは削除する行の下のすべての行です。
 親のコレクションや単一のカスケードの子に持った子と、親への参照が保存の行を指す子は、外部キーにその親のキーを持っていなければなりません。
-食い違えば、行の状態に依らず（変更の無い行も）、行・ナビゲーション・両方の値を名指しした `InvalidOperationException` で断り、何も書きません。
+食い違えば、行の状態に依らず（変更の無い行も）、行・ナビゲーション・両方の値を名指しした `SaveRefusedException` で断り、何も書きません。
 保存済みの行の文字列の外部キーは、大文字小文字と末尾の空白だけが親のキーと違っていても断りません。
 DB の照合順序がその 2 つを同じ値とみなして受け付けた行だからで、外部キーは書かれた綴りのまま残します。
 大文字小文字を区別する DB でも断らないので、`abc` の親の子を、外部キーを直さずに `ABC` の親のコレクションへ移して保存すると、子は元の親のまま残ります。
@@ -609,14 +620,14 @@ DB の照合順序がその 2 つを同じ値とみなして受け付けた行�
 
 **同じ行を 2 つのインスタンスで変更すると断ります。**
 2 つの Include がそれぞれ同じ行を読んだときのように、グラフは同じ行を 2 度持つことがあります。
-そのうち 2 つのインスタンスが、行を 2 度書くことになる変更を持てば、`InvalidOperationException` で断ります。
+そのうち 2 つのインスタンスが、行を 2 度書くことになる変更を持てば、`SaveRefusedException` で断ります。
 片方のインスタンスを削除し、同じキーのもう片方を足すのは置き換えなので、そのまま保存します。
 削除する行の下の新しい行は書かないので、変更に数えません。
 変更を持つインスタンスが 1 つだけなら、それを書きます（EF Core は変更の無いインスタンスを追跡しません）。
 
 **変更を持つ同じインスタンスに 2 つの道で届くと断ります。**
 同じインスタンスが保存の 2 つのコレクションに入っていることや、複数のルートの保存の一覧に 2 回渡されることがあります。
-そのインスタンス自身が変更（新しい行・更新・削除）を持てば、道ごとに行を書くことになるので、行を名指しした `InvalidOperationException` で断ります。
+そのインスタンス自身が変更（新しい行・更新・削除）を持てば、道ごとに行を書くことになるので、行を名指しした `SaveRefusedException` で断ります。
 1 回の `GetAllAsync` で読んだ行を外部キーでつないだグラフや、自分の `DbContext` の追跡ありのクエリで読んだグラフは、この形になることがあります（生成したリポジトリの `Include` は、置き場所ごとに別のインスタンスを返します）。
 保存の前に、片方のコレクションからその行を外してください。
 変更の無いインスタンスに 2 度届くのは、そのまま保存します。
@@ -645,18 +656,19 @@ flowchart TD
   check_again["フックが変えたグラフを確かめる"]
   subgraph tx["1 つのトランザクション"]
     order["書く順を決める"]
-    write["行を書き、After フックを呼ぶ"]
+    write["行を書く"]
+    after["After フック：書いた順にまとめて"]
     rewrite["After が変えた列を、もう一度書く"]
     commit["コミットする"]
   end
   local["手元の行を更新する（状態・行バージョン・削除した子の取り外し）"]
   undone["途中で失敗したら、全部を取り消す（行の状態は保存の前のまま）"]
   check --> before_write --> before_delete --> check_again --> tx --> local
-  order --> write --> rewrite --> commit
+  order --> write --> after --> rewrite --> commit
   tx -.-> undone
 ```
 
-After フックを行ごとに呼ぶか、書き終えてからまとめて呼ぶかは、実装先で違います（[実装先ごとの差分](#実装先ごとの差分)を参照）。
+どの実装先も、行を全部書き終えてから After フックを呼びます。
 
 **書く順は保存が決めます。**
 行をどの順で渡すかを気にする必要はありません。
@@ -699,6 +711,70 @@ After フックを行ごとに呼ぶか、書き終えてからまとめて呼�
 1 回目で新しい行を一時的な値で足して行を向け直し、2 回目で元の行を削除し、3 回目で新しい行に値を入れます。
 インメモリ Repository は外部キーを検査しないので、1 回の保存でも受け付けます（[テスト用インメモリ Repository](code-generation-backends.ja.md#テスト用インメモリ-repositorygenerateinmemoryrepositories)を参照）。
 
+### TransactionScope で囲んだ保存
+
+囲みが巻き戻った後に行を画面へ出すなら、読み直してください。
+読み直さずに同じ行を使い続けたときの動きは、実装先で違います。
+
+| Repository | 囲みが巻き戻ると |
+|---|---|
+| QuickER 版（SQL Server） | 保存は取り消され、手元の行は保存の前の姿へ戻る |
+| QuickER 版（SQLite）・インメモリ・リモート | 囲みに加わらないので、保存は残り、手元の行も保存した後のまま |
+| EF Core 版（SQL Server） | 保存は取り消されるが、手元の行は保存した後のまま。行を読み直す |
+
+EF Core 版には、囲みの中で断られる保存があります。
+SQLite では、どの読み書きも `InvalidOperationException` になります。
+SQL Server では、フックのある保存と、更新と削除の混ざる保存が `InvalidOperationException` になります。
+
+[双方向同期](code-generation-sync.ja.md)は、囲みの中では始めに `InvalidOperationException` で断ります。
+
+**QuickER 版（SQL Server）の行は、次のように戻ります。**
+
+- 追加した行は `Added` に、更新した行は `Updated` に、削除した行は `Removed` に戻ります。
+  次の保存が、同じ変更をもう一度書きます。
+- 行バージョンと、保存が埋めた外部キーは、保存の前の値に戻ります。
+- 削除してコレクションから外れた子は、元の位置に戻ります。
+- 保存の後に自分で変えた値と、付けた削除の印は残ります。
+- 保存で削除した行に `MarkAdded()` を付けていたら、DB に行が残っているので `Updated` になります。
+  主キーを変えて付けていたら、別の新しい行なので `Added` のままです。
+
+行が戻るのは、囲みが終わった後で、`RowState`（`IsAdded` なども同じ）を読むか、行をもう一度保存する時です。
+`ToJson()`・`Clone()`・EditModel の組み立てでも戻ります。
+削除した子がコレクションに戻るのは、`RowState` を読んだ時ではなく、保存・`ToJson()`・`Clone()`・EditModel の組み立ての時です。
+
+そのため、次の値は巻き戻る前のまま見えます。
+
+- `RowState` より先に読んだ行バージョン。
+  そのまま保存すれば、正しい版に直して書きます。
+  読んだ値をほかの行や別の処理へ渡して書くと、古い版なので競合になります（直接の `UpdateAsync` は、行がもう無ければ `false` を返します）。
+  ほかの人の変更を黙って上書きすることはありません。
+- 保存や `ToJson()` より先に読んだ子のコレクション。
+  削除した子が抜けています。
+- 囲みが巻き戻る前に、変数へ取り出した子の一覧。
+- `RowState` より先に読んだ、保存が埋めた外部キー。
+- 囲みが巻き戻る前に写した値（DTO・`Clone()` の結果・`SaveResult`・`AcceptSaved` を済ませた EditModel など）。
+
+囲みが時間切れになると、中のコードがまだ動いている間に行が戻ることがあります。
+
+QuickER 版（SQL Server）の保存は、囲みの分離レベルに依らず `READ COMMITTED` で動き、同じ囲みの後の読み書きも `READ COMMITTED` になります。
+
+**`AcceptSaved` は、囲みを確定させてから呼んでください。**
+先に呼ぶと、巻き戻った後も EditModel は保存済みのまま残り、次の保存はその編集を送りません。
+
+```csharp
+var order = mapper.CreateEntity(editModel, includeRemoved: true)!;
+
+using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+{
+    await orders.SaveAsync(order);
+    await stocks.SaveAsync(stock);
+    scope.Complete();
+}
+
+// 確定した後なので、画面の行を保存済みにしてよい
+mapper.AcceptSaved(editModel, order);
+```
+
 ### 通る保存と断られる保存
 
 保存が断るのは、次の 3 つの時です。
@@ -706,7 +782,7 @@ After フックを行ごとに呼ぶか、書き終えてからまとめて呼�
 
 - フックを呼ぶ前：グラフの形だけで、保存できないと分かる
 - Before フックを全部呼んだ後：フックが変えたグラフを保存できない
-- 書いている間：DB が断る、行が無いか版が違う、After フックが例外を投げる
+- 書き始めた後：DB が断る、行が無いか版が違う、After フックが主キーを変えるか例外を投げる
 
 緑の枠と ✓ は通る形、赤の枠と ✕ は断る形、黄の枠と → は次の保存まで残る形です。
 
@@ -749,7 +825,8 @@ flowchart LR
   fixed_list_after["✕ フックが、行を外せないコレクションの子に削除の印を付けた"]
   names_deleted["✕ 新しい行か、外部キーを変えた行が、同じ保存で消す行を指す"]
   nothing_written["何も書かない"]
-  write["行を書き、After フックを呼ぶ"]
+  write["行を全部書いてから、After フックを呼ぶ"]
+  changed_in_after["✕ After が、主キーか、除外した無制限バイナリ列の値を変えた"]
   failed["✕ DB が断る、行が無いか版が違う、After が例外を投げる"]
   undone["書いた分も全部取り消す"]
   saved["✓ 保存できる"]
@@ -761,19 +838,21 @@ flowchart LR
   before --> fixed_list_after --> nothing_written
   before --> names_deleted --> nothing_written
   write --> saved
+  write --> changed_in_after --> undone
   write --> failed --> undone
   saved -- "保存が通り過ぎた後に付いた印" --> later
   classDef saved stroke:#2da44e,stroke-width:3px
   classDef refused stroke:#cf222e,stroke-width:3px
   classDef later stroke:#bf8700,stroke-width:3px
   class saved saved
-  class unmarked,rekeyed,both,fixed_list_after,names_deleted,failed refused
+  class unmarked,rekeyed,both,fixed_list_after,names_deleted,changed_in_after,failed refused
   class later later
 ```
 
 DB が断ったときの例外は、DB のプロバイダの例外です（EF Core では `DbUpdateException` か、書く順の循環を示す `InvalidOperationException`）。
 行が無いか版が違うときは `SaveConflictException` です。
-それ以外の断る形はどれも `InvalidOperationException` で、文が行と直し方を名指しします。
+それ以外の断る形はどれも `SaveRefusedException`（`InvalidOperationException` の派生型）で、何も保存されていません。
+文が行と直し方を名指しし、`Rows` が、文に出る行の一覧を持ちます。
 
 **同じ保存で消す行を、新しく指すと断ります。**
 新しい行と、この保存で外部キーを変えた行が、対象です。
@@ -939,7 +1018,7 @@ public sealed class DocumentSaveHook : ISaveHook<DocumentEntity>
         return Task.FromResult(SaveHookDecision.Proceed);
     }
 
-    // 操作の直後・コミット前。context は同一トランザクションに参加する
+    // 全部の行を書いた後・コミット前。context は同一トランザクションに参加する
     public async Task AfterSaveAsync(
         DocumentEntity entity, SaveOperation operation, ISaveHookContext context,
         CancellationToken ct = default)
@@ -998,15 +1077,15 @@ Before は、保存が最初の行を書く前に、保存するすべての行�
 保存は、スキップした操作を `SaveResult.Skipped` に、フックを呼んだ順に `SkippedOperation` で知らせます。
 `SkippedOperation` は、エンティティ、そのキー、操作、`Skip` に渡した理由（そのまま。渡さなければ `null`）、断ったフックの型の名前を持ちます。
 リモートの Repository はフックの型の名前を運ばないので、そこでは `HookTypeName` が `null` です。
+サーバーのフックが足した行を別のフックがスキップしたときは、クライアントがその行を持たないので、`Skipped` には載せず、件数だけを `SaveResult.UnsentSkippedCount` で知らせます（直結では、足した行も `Skipped` に載り、この件数は 0 です）。
+保存は成功しているので、送り直す必要はありません。
 `bool` からの変換は無いので、前の版向けに書いたフックは、全行を飛ばすのでなくコンパイルで止まります。
 スキップされた行は After が呼ばれず、`RowState` も据え置かれます。
 Before がエンティティへ書いた値は、行をスキップしても削除しても残ります（どの実装先でも、リモートでも同じです）。
 そのため Mapper の `AcceptSaved` はスキップされた挿入・更新の EditModel をそのまま残し、次の保存でもう一度試します（[EditModel の保存ワークフロー](#editmodel-の保存ワークフロー)を参照）。
 コレクションの子の削除をスキップした場合も、子は親のコレクションに残るので、削除待ちのまま残ります。
 単一のカスケード子の削除をスキップした場合も、EditModel は `Removed` のまま残り、次の保存がもう一度削除を試みます。
-ルートの削除をスキップした場合は、Entity が `Removed` のまま残るので、実際に削除した場合と見分けられません。
-`AcceptSaved` は、これを削除したものとして扱い、EditModel を `Removed` のままにします。
-ルートとルートのコレクションは、`deletionSkipped` を渡したときだけ飛ばした削除として扱います。
+ルートの削除をスキップした場合も、同じく削除待ちのまま残ります。
 
 スキップは単独であるため、整合性はフック実装者の責任です。
 とくに削除は子から順に実行されるため、**サブツリー削除で「root（親）だけスキップ」にすると、子は削除され root だけが残ります**。
@@ -1016,7 +1095,7 @@ Before がエンティティへ書いた値は、行をスキップしても削�
 新しい行と更新する行の Before は、親が先に走ります。
 削除する行の Before は、子が先に走ります。
 削除する行の Before は、新しい行と更新する行の Before の後に走ります。
-After は、行を書いた順に走ります。
+After は、保存が全部の行を書いた後に、行を書いた順に走ります。
 親を止めたいなら、子のフックもスキップする必要があります。
 整合しないスキップ（例: 新規の親をスキップしつつ新規の子を保存）は、DB に FK 制約が張られていれば FK 制約違反から例外、そして全体ロールバックとなり、安全側に倒れます。
 
@@ -1052,12 +1131,15 @@ QuickER 版 Repository は、行があったかを最初の行を書く前に確
 EF Core はそうした行を、`RequireAllOperations` の有無に依らず `SaveConflictException` として報告します。
 
 リモートの Repository では、サーバーが HTTP 422 で答え、クライアントは自分のエンティティを名指す同じ例外を送出します（[エラーの分類](code-generation-remote.ja.md#エラーの分類)を参照）。
+サーバー側のフックが足した行を別のフックが断ったときは、クライアントの手元にその行が無いので、`Rejected` は `null` です。
+断られた行の型・操作・理由は、例外の `EntityTypeName`・`Operation`・`Reason` で読めます。
 
 **保存が巻き戻ったと確かに言えるのは、一部の例外だけです。**
 
 | 例外 | 保存が残したもの |
 |---|---|
 | `SaveOperationRejectedException` | 何も残さない（保存は巻き戻った） |
+| `SaveRefusedException` | 何も残さない（保存は書く前に断られたか、巻き戻った） |
 | `SaveConflictException` | 何も残さない（保存は巻き戻った） |
 | `StatusCode` が 400 の `RemoteRepositoryException` | 何も残さない（サーバーが保存の前に要求を断った） |
 | `WriteOutcomeUnknownException` | 分からない（保存は送られ、その答えが失われた） |
@@ -1067,7 +1149,8 @@ EF Core はそうした行を、`RequireAllOperations` の有無に依らず `Sa
 
 ### After とコンテキスト
 
-After は操作の直後・コミット前に、進行中のトランザクションに参加する `ISaveHookContext` を受け取ります。
+After は、保存が全部の行を書いた後・コミット前に、進行中のトランザクションに参加する `ISaveHookContext` を受け取ります。
+どの実装先でも、最初の After が走る時には、保存する行が全部書けています。
 フック内から Repository の通常 API を呼ぶと別接続でロック競合するため、context 経由の操作を使います。
 After が例外を投げると Save ごとロールバックするため、「行はあるがファイル未登録」という中途半端な状態は構造的に生じません（インメモリも、書き込みをステージングして全フェーズ成功後にだけ公開することで同じ保証を持ちます）。
 
@@ -1086,6 +1169,78 @@ SQLite では書き込みをセーブポイントの中で行ってそこまで�
 After の SQL は監査ログなど別の表への書き込みに向いています。
 保存した行を書いた場合は、次の保存の前にその行を読み直します（[rowversion による楽観排他](code-generation-columns.ja.md#rowversion-による楽観排他)を参照）。
 
+**After で、同じ保存の行のために場所を空けたり、要る行を足したりはできません。**
+After が走るのは行を書いた後なので、DB は After より先に保存を断ります。
+次の形は、保存に渡すか、Before で済ませてください。
+
+| After でしていること | 代わりにすること |
+|---|---|
+| 新しい行と同じ主キーか一意な値を持つ行を、SQL で消す | その行を `MarkRemoved()` で印を付けて、同じ保存に渡す |
+| 消す行を指す行を、SQL で消す | その行を `MarkRemoved()` で印を付けて、同じ保存に渡す |
+| 書く行が指す親を、SQL で足す | 親を `MarkAdded()` で印を付けて、同じ保存に渡す |
+| 更新する行を、SQL で先に足す | その行を `MarkAdded()` で印を付けて渡すか、`InsertWhenUpdateMissing` を有効にする |
+| 消す行を指す行（監査の記録など）を、SQL で足す | 消す行を外部キーで指さず、キーの値だけを記録する |
+| ほかの行の値を、書く前に直すつもりで変える | Before で変える |
+
+足す行は、Before が受け取った行のカスケードのコレクションに入れても、同じ保存が書きます。
+ただし EF Core 版は、新しい親へ Before で足した子を保存しないので、保存に渡す前に足してください。
+
+**After の SQL は、同じ保存が書き終えた後の行を見ます。**
+次の形は断られず、結果が変わるだけなので、とくに注意してください。
+
+| After の SQL がすること | 結果 | 代わりにすること |
+|---|---|---|
+| 保存する行を消す | 保存は成功し、その行は残らない | その行を保存に渡さないか、Before で `Skip` を返す |
+| 保存する行の列を変える | SQL の値が残る。版のある表では、手元の行の版が古くなり、次の保存が競合になる | Before でエンティティの値を変える |
+| 行を数える・集計する | 保存が書いた行と消した行を、全部反映した数になる | 保存の前の数が要るなら、保存の前に数える |
+| 更新する行を履歴の表へ写す | 新しい値が写る | 次の例のように、前の値を Before で読む |
+| 消す行をアーカイブの表へ写す | 0 行の写しになり、何も残らない | 次の例のように、前の値を Before で読む |
+
+履歴とアーカイブは、その行自身のフックで取ります。
+After を呼ぶ時には行がもう書き換わっているか消えているので、前の値は Before で読んで控えます。
+消した行のエンティティも値を持っていますが、消す前に直していると、保存先にあった値とは違います。
+
+```csharp
+// Repository を受け取り、控えを持つので、Scoped で登録する
+public sealed class DocumentHistoryHook(IDocumentRepository documents) : ISaveHook<DocumentEntity>
+{
+    private readonly Dictionary<DocumentEntity, string> _titles = new(ReferenceEqualityComparer.Instance);
+
+    public async Task<SaveHookDecision> BeforeSaveAsync(
+        DocumentEntity entity, SaveOperation operation, CancellationToken ct = default)
+    {
+        // 前の保存が断られて残った控えを捨てる
+        _titles.Remove(entity);
+
+        // 更新・削除の前の値は、書く前に保存先から読んで控える
+        if (operation != SaveOperation.Insert
+            && await documents.GetByIdAsync(entity.DocumentId, ct) is { } stored)
+            _titles[entity] = stored.Title;
+
+        return SaveHookDecision.Proceed;
+    }
+
+    public async Task AfterSaveAsync(
+        DocumentEntity entity, SaveOperation operation, ISaveHookContext context,
+        CancellationToken ct = default)
+    {
+        if (_titles.Remove(entity, out var title))
+            await context.ExecuteSqlAsync(
+                "INSERT INTO document_history (document_id, title) VALUES (@id, @title)",
+                new { id = entity.DocumentId, title }, ct);
+    }
+}
+```
+
+Before で読んだ値は、保存先にある値です。
+同じスコープの Repository で読んでも、保存するエンティティへ入れた新しい値は混ざりません。
+保存が断られると After を呼ばないことがあるので、控えは Before の始めに捨てます。
+捨てないと、同じエンティティを新しい行として保存し直したときに、断られた回の値を履歴へ書きます。
+
+控えを書くのは After にしてください。
+After の `context` で書いた物は、保存が失敗すると一緒に巻き戻ります。
+Before は保存のトランザクションの外で走るので、Before が DB へ書いた物は、保存が断られても残ります。
+
 `operation` には、実際に行われた操作が渡ります。
 `InsertWhenUpdateMissing` を有効にして更新対象が見つからず INSERT に切り替わった場合、Before は `Update` で 1 回呼ばれ、After は実操作の `Insert` で呼ばれます。
 
@@ -1103,7 +1258,7 @@ After の SQL は監査ログなど別の表への書き込みに向いていま
 聞いた行の印を書き換えても、Before が受け取った操作は変わらず、保存はその行を書きます。
 操作を止めるには `SaveHookDecision.Skip` を返します。
 Before の済んだ行に付けた削除の印は、次の保存が扱います。
-まだ聞いていない新しい行か更新する行の印を外すと、変更が失われるので、保存は `InvalidOperationException` で断ります。
+まだ聞いていない新しい行か更新する行の印を外すと、変更が失われるので、保存は `SaveRefusedException` で断ります。
 まだ聞いていない行の削除の印は外せます。
 その行は残るので、その行の主キーか一意な値を取る行が同じ保存にあれば、DB に断られます。
 
@@ -1111,7 +1266,7 @@ Before の済んだ行に付けた削除の印は、次の保存が扱います�
 保存が埋める子の外部キーは、後のフックが決めた主キーにも付いてきます。
 自分のコードで入れた外部キーは書き換えません。
 保存済みの行の主キーは、更新する行でも、削除する行でも、飛ばした行でも変えられません。
-変えると、保存は `InvalidOperationException` で断ります。
+変えると、保存は `SaveRefusedException` で断ります。
 断った保存と失敗した保存は、フックが変えた主キーを元の値へ戻します。
 
 EF Core の再試行する実行戦略では、Before は試行のたびに走ります。
@@ -1126,22 +1281,26 @@ After が値を変えない保存では、文は増えません。
 
 After で変えるときは、次の点に注意してください。
 
-- 主キーは変えられません。
-  変えると、保存は `InvalidOperationException` で失敗して巻き戻ります。
+- 主キーは、保存が書いた行でも、消した行でも変えられません。
+  変えると、保存は `SaveRefusedException` で失敗して巻き戻ります。
 - 書いた行を同じフックの SQL が消していると、保存は `Reason` が `NotFound` の `SaveConflictException` で失敗して巻き戻ります。
   `ForceOverwrite` と `InsertWhenUpdateMissing` を指定しても、行を挿入し直しません。
 - 保存が書かない行に入れた値は、その保存では書きません。
   `MarkUpdated()` で印を付ければ、次の保存が書きます。
 - 除外した無制限バイナリ列は、もう一度書く列に入りません。
-  `WriteBinaryColumnAsync` で書いてください。
+  保存が書いた行のその列に、After が手元で別の値を入れると、値が失われるので、保存は `SaveRefusedException` で失敗して巻き戻ります。
+  After では `WriteBinaryColumnAsync` で書くか、新しい行なら Before で値を入れてください。
+  `WriteBinaryColumnAsync` で書いた後に、手元にも値を入れるのは構いません。
+  値を手放す（`null` か空の配列を入れる）のも構わず、保存した値は残ります。
+  EF Core 版はまだ断らず、入れた値を保存しません。
 
 ### 実装先ごとの差分
 
 | 実装先 | フックの走り方 | `WriteBinaryColumnAsync` | `ExecuteSqlAsync` |
 |---|---|---|---|
-| QuickER 版 Repository（SQL Server / SQLite） | 完全対応。Before をすべて走らせてから書き込み、After は各操作の直後に走る | 対応 | 対応 |
-| EF Core 版 Repository（`GenerateEfCoreRepositories`） | 対応。Before をすべて走らせてから `SaveChanges` を流し、After は `SaveChanges` 後に一括で走る。再試行する実行戦略では、Before と After が試行の回数だけ走る。1 行も当たらなかった文のあとの `SaveChanges` の流し直しでは走り直さない | `NotSupportedException` | 対応 |
-| インメモリ（`GenerateInMemoryRepositories`） | 対応（擬似トランザクション）。Before をすべて走らせてから書き込み、その後に After を操作の順にまとめて走らせる。QuickER 版 Repository のように行ごとに並ばない | ストアへ書く | `NotSupportedException` |
+| QuickER 版 Repository（SQL Server / SQLite） | 完全対応。Before をすべて走らせてから書き込み、その後に After を書いた順にまとめて走らせる | 対応 | 対応 |
+| EF Core 版 Repository（`GenerateEfCoreRepositories`） | 対応。Before をすべて走らせてから `SaveChanges` を流し、After は `SaveChanges` の後に、書いた順にまとめて走らせる。再試行する実行戦略では、Before と After が試行の回数だけ走る。1 行も当たらなかった文のあとの `SaveChanges` の流し直しでは走り直さない | `NotSupportedException` | 対応 |
+| インメモリ（`GenerateInMemoryRepositories`） | 対応（擬似トランザクション）。Before をすべて走らせてから書き込み、その後に After を書いた順にまとめて走らせる | ストアへ書く | `NotSupportedException` |
 | リモート（`--generate-remote-services`） | サーバー側の DI に登録したフックが発火する | サーバー側の実体実装に準じる | サーバー側の実体実装に準じる |
 
 インメモリには実トランザクションはありませんが、copy-on-write で保存単位を all-or-nothing にします。
@@ -1150,8 +1309,10 @@ After で変えるときは、次の点に注意してください。
 リモートでは、Before でサーバーがスキップした行は保存応答に載って戻るため、クライアント側の `RowState` も据え置かれます（その行は未保存のまま残り、次回の保存で再試行されます）。
 直結と同じ挙動です。
 サーバーが保存した行に、サーバー側のフックが入れた値も戻ります。
-サーバー側のフックが変えたグラフを断ったときは、クライアントには `StatusCode` が 500 の `RemoteRepositoryException` だけが届き、理由の文はサーバーの側に残ります。
-同じ保存で消す行を新しく指して断ったときも同じです。
+サーバーがグラフを断ったときも、クライアントは直結と同じ `SaveRefusedException` を送出し、`Rows` は手元の行を指します。
+理由の文には、サーバー側のフックが入れた値が出ることがあります。
+サーバー側のフックが足した行が文に出るときと、断りがどの行も名指さないときは、クライアントには決まった文だけが届き、`Rows` は空です。
+そのときの理由は、サーバーのログに警告として残ります。
 
 ## 重複の事前チェック（CheckUniquenessAsync）
 

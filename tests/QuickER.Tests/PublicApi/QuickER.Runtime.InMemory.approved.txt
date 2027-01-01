@@ -24,7 +24,10 @@ public sealed class QuickER.Runtime.InMemory.EntitySaveMetadata
 public sealed class QuickER.Runtime.InMemory.GraphSaveOperation
     public .ctor(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, bool hasStoredRow)
     public QuickER.Runtime.EntityBaseCore Entity { get; }
+    public QuickER.Runtime.InMemory.SaveRowOutcome Outcome { get; set; }
+    public QuickER.Runtime.SaveOperation AskedOperation { get; }
     public QuickER.Runtime.SaveOperation Operation { get; set; }
+    public bool HasStatement { get; }
     public bool HasStoredRow { get; }
 
 public sealed class QuickER.Runtime.InMemory.GraphSaveOperations
@@ -33,9 +36,10 @@ public sealed class QuickER.Runtime.InMemory.GraphSaveOperations
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> StoredRowsToRead()
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> UnreadForeignKeys(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> storedRows)
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.InMemory.GraphSaveOperation> Operations { get; }
+    public int Count { get; }
     public static System.Threading.Tasks.Task<QuickER.Runtime.InMemory.GraphSaveOperations> AskAsync(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, QuickER.Runtime.GraphConsistency consistency, QuickER.Runtime.InMemory.SaveHookSession hooks, System.Threading.CancellationToken cancellationToken, System.Func<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore>> childrenOf = null)
     public void Arrange(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> storedRows)
-    public void Settle()
+    public void Settle(QuickER.Runtime.SaveEnlistment enlistment = null)
 
 public sealed class QuickER.Runtime.InMemory.InMemoryDataStore
     public .ctor()
@@ -110,17 +114,26 @@ public sealed class QuickER.Runtime.InMemory.SaveHookSession
     public .ctor(QuickER.Runtime.ISaveHookRegistry registry, bool requireAllOperations)
     public QuickER.Runtime.InMemory.SaveHookSession.AfterHooks ForWriting(System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory)
     public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
-    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.InMemory.SaveHookSession hooks, int rows, QuickER.Runtime.InMemory.GraphSaveOperations operations)
+    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.InMemory.SaveHookSession hooks, QuickER.Runtime.InMemory.GraphSaveOperations operations, int? count = default)
 
 public sealed class QuickER.Runtime.InMemory.SaveHookSession.AfterHooks
-    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
+    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, string, object>> BinaryColumnWrites { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
+    public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>>> InvokeAllAsync(QuickER.Runtime.InMemory.GraphSaveOperations operations, System.Func<System.Type, System.ValueTuple<System.Reflection.PropertyInfo, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> propertiesOf, System.Threading.CancellationToken cancellationToken)
     public bool BinaryColumnWritten { get; }
     public bool HasHooksFor(QuickER.Runtime.InMemory.GraphSaveOperations operations)
+
+public enum QuickER.Runtime.InMemory.SaveRowOutcome : int
+    GoneWithAnotherRow = 2
+    NotWritten = 3
+    Untold = 0
+    Written = 1
 
 public sealed class QuickER.Runtime.InMemory.WrittenRowValues
     public .ctor()
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> ChangedRows()
     public void Keep(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> columns)
+    public void KeepBlobs(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> columns)
     public void KeepKey(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> key)
+    public void ThrowIfBlobAssigned(System.Func<QuickER.Runtime.EntityBaseCore, System.Reflection.PropertyInfo, object, bool> wasWritten)
 

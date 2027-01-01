@@ -1,4 +1,7 @@
 using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using QuickER.Runtime;
@@ -36,7 +39,16 @@ internal static class HandwrittenRepositories
 
     public sealed class Memory<TEntity>(InMemoryDataStore store, ISaveHookRegistry? hooks = null)
         : InMemoryRepositoryCore<TEntity, int>(store, hooks)
-        where TEntity : EntityBaseCore, new();
+        where TEntity : EntityBaseCore, new()
+    {
+        /// <summary>除外した無制限バイナリ列を読む（行が無いか NULL なら偽）</summary>
+        public Task<bool> ReadBinaryAsync(
+            string propertyName,
+            int id,
+            Stream destination,
+            CancellationToken cancellationToken
+        ) => ReadUnboundedBinaryColumnAsync(propertyName, id, destination, cancellationToken);
+    }
 
     public sealed class Ef<TEntity, TContext>(
         string connectionString,

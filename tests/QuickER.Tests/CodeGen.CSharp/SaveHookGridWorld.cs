@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
@@ -153,11 +154,17 @@ internal sealed record HookSave(string Answer, int Count, string Stored, string 
     /// <summary>飛ばした操作（呼んだ順）</summary>
     public string Skipped { get; init; } = "";
 
+    /// <summary>飛ばした操作のうち、送ったグラフに行が無いので件数だけを知らされた数</summary>
+    public int UnsentSkipped { get; init; }
+
     /// <summary>保存の前の DB の行</summary>
     public string StoredBefore { get; init; } = "";
 
     /// <summary>フックの呼ばれた順（<c>b</c> は Before・<c>a</c> は After。後ろは操作と、行の表とキー）</summary>
     public string Hooks { get; init; } = "";
+
+    /// <summary>グラフの行ごとの、保存が付けた印（<see cref="Graph"/> と同じ並び。<c>+</c> は残した・<c>-</c> は消した・<c>?</c> は印なし）</summary>
+    public string Marks { get; init; } = "";
 
     public bool IsAccepted => Answer == Accepted;
 
@@ -175,7 +182,7 @@ internal sealed record HookSave(string Answer, int Count, string Stored, string 
         );
 
     public override string ToString() =>
-        $"{Answer} {Count} [{Stored}] <{Graph}>{(Skipped.Length == 0 ? "" : $" 飛ばした {Skipped}")}";
+        $"{Answer} {Count} [{Stored}] <{Graph}>{(Skipped.Length == 0 ? "" : $" 飛ばした {Skipped}")}{(UnsentSkipped == 0 ? "" : $" 送っていない行で飛ばした {UnsentSkipped}")}";
 }
 
 /// <summary>フックの網を保存する世界（子の型と外部キーの規則ごとに 1 つ作る）</summary>
@@ -308,6 +315,7 @@ internal sealed partial class HookWorld<TChild> : HookWorld
             string answer;
             var count = -1;
             var skipped = "";
+            var unsentSkipped = 0;
 
             if (index > 0)
             {
@@ -328,6 +336,7 @@ internal sealed partial class HookWorld<TChild> : HookWorld
                     ' ',
                     result.Skipped.Select(row => $"{Text(row.Entity)}/{row.Operation}/{row.Reason}")
                 );
+                unsentSkipped = result.UnsentSkippedCount;
                 graph.NoteDeleted(result);
                 answer = HookSave.Accepted;
             }
@@ -347,8 +356,10 @@ internal sealed partial class HookWorld<TChild> : HookWorld
                 )
                 {
                     Skipped = skipped,
+                    UnsentSkipped = unsentSkipped,
                     StoredBefore = stored,
                     Hooks = string.Join(' ', _hooked),
+                    Marks = graph.DescribeMarks(),
                 }
             );
             stored = string.Join(' ', rows);
@@ -359,6 +370,8 @@ internal sealed partial class HookWorld<TChild> : HookWorld
 
     private static string AnswerOf(Exception exception)
     {
+        SaveRefusalRows.Verify(exception);
+
         // 型の名前は「HookParent`1」か子の型
         if (
             exception is InvalidOperationException
@@ -817,6 +830,9 @@ internal sealed partial class HookWorld<TChild> : HookWorld
                 case HookMove.Unmark:
                     row.MarkUnchanged();
                     break;
+                case HookMove.MarkAdded:
+                    row.MarkAdded();
+                    break;
                 default:
                     throw new InvalidOperationException($"知らない手 {hookCase.Move}");
             }
@@ -864,6 +880,24 @@ internal sealed partial class HookWorld<TChild> : HookWorld
         /// <summary>グラフの行を、並びと操作つきで書く</summary>
         public string Describe() =>
             string.Join(' ', Rows().Select(row => $"{Text(row)}/{row.RowState}"));
+
+        /// <summary>グラフの行の印を、<see cref="Describe"/> と同じ並びで書く</summary>
+        public string DescribeMarks() =>
+            string.Concat(
+                Rows()
+                    .Select(row =>
+                        KeptBySaveOf(row) switch
+                        {
+                            true => '+',
+                            false => '-',
+                            null => '?',
+                        }
+                    )
+            );
+
+        /// <summary>保存が行に付けた印（ランタイムのパッケージの internal のメンバー）</summary>
+        [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_IsKeptBySave")]
+        private static extern bool? KeptBySaveOf(EntityBaseCore row);
 
         /// <summary>変更なしなのに、DB に同じ値の行が無い行を数える</summary>
         public int CountStale(IReadOnlyList<string> stored) =>

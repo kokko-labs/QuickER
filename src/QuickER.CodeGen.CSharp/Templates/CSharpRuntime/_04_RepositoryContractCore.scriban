@@ -1181,7 +1181,18 @@ public sealed class SaveResult
     public int Count { get; }
 
     /// <summary>Gets the operations a save hook skipped, in the order the hooks were called (empty when every operation ran).</summary>
+    /// <remarks>
+    /// Over a remote repository it names the rows the client sent. The skipped operations of the rows a server-side save hook
+    /// added are only counted (<see cref="UnsentSkippedCount"/>).
+    /// </remarks>
     public IReadOnlyList<SkippedOperation> Skipped { get; }
+
+    /// <summary>Gets the number of skipped operations <see cref="Skipped"/> does not name, because their rows are not in the graph the client sent (0 on a direct connection)</summary>
+    /// <remarks>
+    /// These are the operations of the rows a server-side save hook added to the graph and another hook declined. The save
+    /// succeeded, and the client holds no row that still has to be saved for them.
+    /// </remarks>
+    public int UnsentSkippedCount { get; init; }
 
     /// <summary>Gets the entities the save deleted, each once and in no particular order (empty when it deleted none).</summary>
     /// <remarks>
@@ -1192,9 +1203,8 @@ public sealed class SaveResult
     /// ON DELETE or a trigger, is not among them.
     /// </para>
     /// <para>
-    /// A remote server tells its client which rows were deleted from this list, and the client takes the ones marked
-    /// <see cref="RowState.Removed"/> out of their parents' collections, so a repository that implements <c>SaveAsync</c>
-    /// itself must fill it.
+    /// A remote server tells its client which rows were deleted from this list, and the client takes them out of their
+    /// parents' collections, so a repository that implements <c>SaveAsync</c> itself must fill it.
     /// </para>
     /// </remarks>
     public IReadOnlyList<EntityBaseCore> Deleted { get; }
@@ -1203,15 +1213,19 @@ public sealed class SaveResult
 /// <summary>The exception a graph save throws when <see cref="SaveOptions.RequireAllOperations"/> is set and a save hook's Before declines an operation.</summary>
 /// <remarks>
 /// <para>
-/// The save stops at the first operation a hook declines, so <see cref="Rejected"/> names exactly one. Nothing the save
-/// wrote is kept: the repository rolls its transaction back (the in-memory store publishes nothing), and the entities keep
-/// their RowState, so the same graph can be saved again once the cause has been dealt with. Unlike a
-/// <see cref="SaveConflictException"/>, reading the rows again does not change the outcome.
+/// The save stops at the first operation a hook declines, so the exception names exactly one. Every Before hook is asked
+/// ahead of the first write, so no row was written, and the entities keep their RowState: the same graph can be saved again
+/// once the cause has been dealt with. Unlike a <see cref="SaveConflictException"/>, reading the rows again does not change
+/// the outcome.
 /// </para>
 /// <para>
-/// The Before hooks called ahead of the declining one have run, and a QuickER repository has also run the After hooks of
-/// the rows it wrote before that one. What those hooks wrote through the context they were handed is rolled back with the
-/// save; what they did outside the database is not. The values a hook assigned to an entity stay on it.
+/// The Before hooks called ahead of the declining one have run, and no After hook has. The values a hook assigned to an
+/// entity stay on it.
+/// </para>
+/// <para>
+/// Over a remote repository, a server-side save hook can decline a row that another one added on the server. The client
+/// holds no such row, so <see cref="Rejected"/> is <c>null</c> then, and <see cref="EntityTypeName"/>,
+/// <see cref="Operation"/> and <see cref="Reason"/> tell what was declined.
 /// </para>
 /// </remarks>
 public sealed class SaveOperationRejectedException : Exception
@@ -1222,19 +1236,46 @@ public sealed class SaveOperationRejectedException : Exception
         : base(MessageOf(rejected))
     {
         Rejected = rejected;
+        EntityTypeName = rejected.EntityTypeName;
+        Operation = rejected.Operation;
+        Reason = rejected.Reason;
     }
 
-    /// <summary>Gets the operation a save hook declined (its <see cref="SkippedOperation.HookTypeName"/> is <c>null</c> over a remote repository).</summary>
-    public SkippedOperation Rejected { get; }
+    /// <summary>Initializes a new instance for a declined operation whose row the caller does not hold (a row a save hook added on the server).</summary>
+    /// <param name="entityTypeName">The CLR type name (<c>Type.Name</c>) of the entity.</param>
+    /// <param name="operation">The operation that was declined.</param>
+    /// <param name="reason">The reason the hook gave (<c>null</c> when it gave none).</param>
+    public SaveOperationRejectedException(string entityTypeName, SaveOperation operation, string? reason)
+        : base(
+            $"A save hook declined to {operation.ToString().ToLowerInvariant()} a record another save hook added on the server ({entityTypeName}), and the save requires every operation to run, so nothing was saved.{ReasonText(reason)}"
+        )
+    {
+        EntityTypeName = entityTypeName;
+        Operation = operation;
+        Reason = reason;
+    }
+
+    /// <summary>Gets the operation a save hook declined, with its entity (<c>null</c> only over a remote repository, when the row is one a save hook added on the server; its <see cref="SkippedOperation.HookTypeName"/> is <c>null</c> over a remote repository).</summary>
+    public SkippedOperation? Rejected { get; }
+
+    /// <summary>Gets the CLR type name (<c>Type.Name</c>) of the entity whose operation was declined.</summary>
+    public string EntityTypeName { get; }
+
+    /// <summary>Gets the operation that was declined.</summary>
+    public SaveOperation Operation { get; }
+
+    /// <summary>Gets the reason the hook gave, unchanged (<c>null</c> when it gave none).</summary>
+    public string? Reason { get; }
 
     /// <summary>Builds the message naming the declined operation (the key is written the way <see cref="SaveConflictException"/> writes it)</summary>
     private static string MessageOf(SkippedOperation rejected)
     {
         ArgumentNullException.ThrowIfNull(rejected);
 
-        var reason = rejected.Reason is null ? "" : $" Reason: {rejected.Reason}";
-        return $"A save hook declined to {rejected.Operation.ToString().ToLowerInvariant()} a record ({rejected.EntityTypeName}, key {rejected.Key}), and the save requires every operation to run, so nothing was saved.{reason}";
+        return $"A save hook declined to {rejected.Operation.ToString().ToLowerInvariant()} a record ({rejected.EntityTypeName}, key {rejected.Key}), and the save requires every operation to run, so nothing was saved.{ReasonText(rejected.Reason)}";
     }
+
+    private static string ReasonText(string? reason) => reason is null ? "" : $" Reason: {reason}";
 }
 
 /// <summary>Selects how concurrent modifications are handled when saving an entity whose table has a rowversion column (no effect otherwise).</summary>
@@ -1340,9 +1381,9 @@ public enum ConcurrencyMode
 /// Both methods have default implementations, so implement only the one you need. <see cref="BeforeSaveAsync"/> is called
 /// once for each operation (Insert/Update/Delete), for every row of the save before the first row is written; returning
 /// <see cref="SaveHookDecision.Skip"/> skips just that single operation (other rows continue) and reports it in
-/// <see cref="SaveResult.Skipped"/>. <see cref="AfterSaveAsync"/> is called after the operation, before commit,
-/// together with an <see cref="ISaveHookContext"/> that participates in the same transaction (throwing an exception rolls
-/// back the entire save).
+/// <see cref="SaveResult.Skipped"/>. <see cref="AfterSaveAsync"/> is called once every row of the save is written, before
+/// commit, in the order the rows were written, together with an <see cref="ISaveHookContext"/> that participates in the same
+/// transaction (throwing an exception rolls back the entire save).
 /// </para>
 /// <para>
 /// A hook can edit any row of the graph; mark the row with <c>MarkUpdated()</c> as code outside a hook does. What
@@ -1380,10 +1421,12 @@ public interface ISaveHook<TEntity>
         CancellationToken cancellationToken = default
     ) => Task.FromResult(SaveHookDecision.Proceed);
 
-    /// <summary>Called after the operation, before commit (the default does nothing; <paramref name="context"/> participates in the same transaction).</summary>
+    /// <summary>Called once every row of the save is written, before commit (the default does nothing; <paramref name="context"/> participates in the same transaction).</summary>
     /// <remarks>
-    /// The primary key of a row the save writes must not be changed here: the save then fails and rolls back, as it cannot
-    /// tell which row the entity stands for.
+    /// Nothing done here can make room for a row of the save, as all of them are written: a row the save needs has to be in the
+    /// graph, or be written before the save.
+    /// The primary key of a row the save wrote or deleted must not be changed here: the save then fails and rolls back, as it
+    /// cannot tell which row the entity stands for.
     /// Because this runs before the commit, a rowversion (concurrency token) property still holds the value the entity was
     /// read with: the version the database assigned during this save is written back only after the commit succeeds.
     /// </remarks>
@@ -3205,9 +3248,7 @@ internal static class DirectWriteOutcome
     {
 {{~ if repository_dialect == "sqlserver" ~}}
         // Read before the open, on the thread that opens: SqlClient enlists in the transaction current at that moment
-        var enlists =
-            global::System.Transactions.Transaction.Current is not null
-            && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist;
+        var enlists = EnlistingIn(connection) is not null;
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return !enlists;
 {{~ else ~}}
@@ -3216,6 +3257,21 @@ internal static class DirectWriteOutcome
 {{~ end ~}}
     }
 
+{{~ if repository_dialect == "sqlserver" ~}}
+    /// <summary>Returns the transaction a connection about to open will take part in, for the entities the write changes (null when it takes part in none)</summary>
+    /// <remarks>Call it before the connection opens: a transaction that cannot be watched is refused before anything is written.</remarks>
+    /// <param name="connection">The connection the write is about to open.</param>
+    public static SaveEnlistment? EnlistmentOf({{ sql_connection_type }} connection) =>
+        EnlistingIn(connection) is { } transaction ? SaveEnlistment.For(transaction) : null;
+
+    /// <summary>Returns the ambient transaction SqlClient enlists a connection in when it opens now.</summary>
+    private static global::System.Transactions.Transaction? EnlistingIn({{ sql_connection_type }} connection) =>
+        global::System.Transactions.Transaction.Current is { } transaction
+        && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist
+            ? transaction
+            : null;
+
+{{~ end ~}}
     /// <summary>Runs the statement that commits a write, wrapping a failure after which the write may have been committed in <see cref="WriteOutcomeUnknownException"/></summary>
     /// <param name="operation">The name the wrapper reports ("Insert", "Update", "Delete", "Save", "SaveMany", "BulkInsert", "ExecuteDelete", "WriteBinary", or "ExecuteSql").</param>
     /// <param name="ownsOutcome">Whether a lost answer is this call's to report (the value <see cref="OpenAsync"/> returned).</param>
@@ -3298,15 +3354,19 @@ internal static class WriteResults
         return rowCount.Value is int rows ? rows : 0;
     }
 
-    /// <summary>Runs a statement that sets <see cref="RowVersionParameterName"/>, returning the row version (<c>null</c> when the write matched no row)</summary>
+    /// <summary>Runs a statement that sets <see cref="RowVersionParameterName"/>, returning its own row count and the row version</summary>
+    /// <remarks>
+    /// Only the count tells whether the write matched a row. The version is <c>null</c> as well when the row the statement wrote is
+    /// gone by the time it is read back, because a trigger of the table deleted it.
+    /// </remarks>
     /// <param name="command">The command, with its other parameters bound.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public static async Task<byte[]?> ExecuteVersionAsync(
+    public static async Task<(int Rows, byte[]? Version)> ExecuteVersionAsync(
         {{ sql_command_type }} command,
         CancellationToken cancellationToken
     )
     {
-        AddRowCount(command);
+        var rowCount = AddRowCount(command);
         var version = command.Parameters.Add(
             new {{ sql_parameter_type }}(RowVersionParameterName, SqlDbType.Binary, 8)
             {
@@ -3314,7 +3374,7 @@ internal static class WriteResults
             }
         );
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        return version.Value as byte[];
+        return (rowCount.Value is int rows ? rows : 0, version.Value as byte[]);
     }
 
     /// <summary>Adds the row count output parameter</summary>
@@ -3562,8 +3622,12 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
     public async Task InsertAsync(TEntity entity, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entity);
+        PendingSaves.Resolve(entity);
 
         await using var connection = _connectionFactory.CreateConnection();
+{{~ if repository_dialect == "sqlserver" ~}}
+        var enlistment = _metadata.RowVersionProperty is null ? null : DirectWriteOutcome.EnlistmentOf(connection);
+{{~ end ~}}
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 {{~ if repository_dialect == "sqlserver" ~}}
 
@@ -3582,16 +3646,9 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
                 () => WriteResults.ExecuteVersionAsync(returningCommand, cancellationToken)
             ).ConfigureAwait(false);
 
-            if (inserted is byte[] version)
+            if (inserted.Version is { } version)
             {
-{{~ if generate_value_objects ~}}
-                _metadata.RowVersionProperty.SetValue(
-                    entity,
-                    SqlValueObjectActivator.Wrap(version, _metadata.RowVersionProperty.PropertyType)
-                );
-{{~ else ~}}
-                _metadata.RowVersionProperty.SetValue(entity, version);
-{{~ end ~}}
+                TakeVersion(entity, version, enlistment);
             }
 
             return;
@@ -3783,8 +3840,12 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
     {
         ArgumentNullException.ThrowIfNull(entity);
         mode = ConcurrencyModes.Validated(mode);
+        PendingSaves.Resolve(entity);
 
         await using var connection = _connectionFactory.CreateConnection();
+{{~ if repository_dialect == "sqlserver" ~}}
+        var enlistment = _metadata.RowVersionProperty is null ? null : DirectWriteOutcome.EnlistmentOf(connection);
+{{~ end ~}}
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 {{~ if repository_dialect == "sqlserver" ~}}
 
@@ -3801,16 +3862,14 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
                 () => WriteResults.ExecuteVersionAsync(guardedCommand, cancellationToken)
             ).ConfigureAwait(false);
 
-            if (updated is byte[] version)
+            if (updated.Version is { } version)
             {
-{{~ if generate_value_objects ~}}
-                _metadata.RowVersionProperty.SetValue(
-                    entity,
-                    SqlValueObjectActivator.Wrap(version, _metadata.RowVersionProperty.PropertyType)
-                );
-{{~ else ~}}
-                _metadata.RowVersionProperty.SetValue(entity, version);
-{{~ end ~}}
+                TakeVersion(entity, version, enlistment);
+            }
+
+            if (updated.Rows != 0)
+            {
+                // Without a version, a trigger of the table deleted the row this call had updated
                 return true;
             }
 
@@ -3845,6 +3904,22 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         return affected > 0;
     }
 
+{{~ if repository_dialect == "sqlserver" ~}}
+    /// <summary>Gives an entity written directly the version the database assigned (the one it had comes back when the transaction the write took part in rolls back).</summary>
+    private static void TakeVersion(TEntity entity, byte[] version, SaveEnlistment? enlistment)
+    {
+        var property = _metadata.RowVersionProperty!;
+        var trail = enlistment is null ? null : new SaveTrail(enlistment);
+        trail?.KeepVersion(entity, property);
+{{~ if generate_value_objects ~}}
+        property.SetValue(entity, SqlValueObjectActivator.Wrap(version, property.PropertyType));
+{{~ else ~}}
+        property.SetValue(entity, version);
+{{~ end ~}}
+        trail?.Attach();
+    }
+
+{{~ end ~}}
     /// <inheritdoc />
     public async Task<bool> DeleteAsync(TKey id, CancellationToken cancellationToken = default)
     {
@@ -4078,7 +4153,10 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         CancellationToken cancellationToken
     )
     {
-        var roots = EntityGraphSaver.RootsToSave(entities, options.CascadeSave, _saveHooks is not null);
+        // Nothing of an earlier save is put back while this one runs, however the transaction of that one ends meanwhile
+        IReadOnlyList<TEntity> given = [.. entities];
+        using var held = PendingSaves.Hold(given);
+        var roots = EntityGraphSaver.RootsToSave(given, options.CascadeSave, _saveHooks is not null);
 
         // If no graph has changes, return without even opening a connection
         if (roots.Count == 0)
@@ -4092,13 +4170,10 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         var consistency = GraphConsistency.Check(roots, options.CascadeSave, options.CascadeDelete);
         var hooks = _saveHooks is null ? null : new SaveHookSession(_saveHooks, options.RequireAllOperations);
 
-{{~ if repository_dialect == "sqlserver" ~}}
-        // Row versions the database assigns are collected during the transaction and applied only after it commits
-        var versions = new RowVersionCollector();
-
-{{~ end ~}}
-        int rows;
         GraphSaveOperations operations;
+{{~ if repository_dialect == "sqlserver" ~}}
+        SaveEnlistment? enlistment;
+{{~ end ~}}
 
         try
         {
@@ -4111,46 +4186,45 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
                 hooks,
                 cancellationToken
             ).ConfigureAwait(false);
-            rows = await WriteAsync(
-                operation,
-                operations,
-                options,
-                hooks,{{ if repository_dialect == "sqlserver" }}
-                versions,{{ end }}
-                cancellationToken
-            ).ConfigureAwait(false);
+            {{ if repository_dialect == "sqlserver" }}enlistment = {{ end }}await WriteAsync(operation, operations, options, hooks, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            // The rows of a failed save are saved again: they go back to the keys they came with
+            // The rows of a failed save are saved again: they go back to the keys and the marks they came with
             consistency.RestoreKeys();
+            consistency.RestoreTakenMarks();
             throw;
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
         // has already committed, so the foreign keys of the saved rows stay, and a failure here is reported as it is.
 {{~ if repository_dialect == "sqlserver" ~}}
-
-        // The commit made the new row versions visible, so settle them on the entities
-        versions.Apply();
-{{~ end ~}}
-
-        // Settle the state of the rows written (Added/Updated → Unchanged) so that saving the graph again does not write them again
+        // Inside an ambient transaction that is not the last word, so the rows keep what to go back to (see SaveTrail).
+        operations.Settle(enlistment);
+{{~ else ~}}
         operations.Settle();
-        return SaveHookSession.ResultOf(hooks, rows, operations);
+{{~ end ~}}
+        return SaveHookSession.ResultOf(hooks, operations);
     }
 
-    /// <summary>Writes the operations of a save in one transaction over one connection and returns the number of records saved.</summary>
-    private async Task<int> WriteAsync(
+    /// <summary>Writes the operations of a save in one transaction over one connection.</summary>
+{{~ if repository_dialect == "sqlserver" ~}}
+    /// <returns>The ambient transaction the save took part in (null when its own commit was final).</returns>
+    private async Task<SaveEnlistment?> WriteAsync(
+{{~ else ~}}
+    private async Task WriteAsync(
+{{~ end ~}}
         string operation,
         GraphSaveOperations operations,
         SaveOptions options,
-        SaveHookSession? hooks,{{ if repository_dialect == "sqlserver" }}
-        RowVersionCollector versions,{{ end }}
+        SaveHookSession? hooks,
         CancellationToken cancellationToken
     )
     {
         await using var connection = _connectionFactory.CreateConnection();
+{{~ if repository_dialect == "sqlserver" ~}}
+        var enlistment = DirectWriteOutcome.EnlistmentOf(connection);
+{{~ end ~}}
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
         // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
@@ -4162,21 +4236,19 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
 
         try
         {
-            var rows = await EntityGraphSaver.SaveGraphsAsync(
+            await EntityGraphSaver.SaveGraphsAsync(
                 operations,
                 connection,
                 transaction,
                 options.InsertWhenUpdateMissing,
                 afterHooks,{{ if repository_dialect == "sqlserver" }}
-                options.Mode,
-                versions,{{ end }}
+                options.Mode,{{ end }}
                 options.RequireAllOperations,
                 cancellationToken
             ).ConfigureAwait(false);
 
             await DirectWriteOutcome.RunAsync(operation, ownsOutcome, () => transaction.CommitAsync(cancellationToken))
                 .ConfigureAwait(false);
-            return rows;
         }
         catch
         {
@@ -4187,6 +4259,10 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         {
             await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
+{{~ if repository_dialect == "sqlserver" ~}}
+
+        return enlistment;
+{{~ end ~}}
     }
 
     /// <summary>Executes a raw SQL SELECT and maps the result rows to {TEntity}.</summary>

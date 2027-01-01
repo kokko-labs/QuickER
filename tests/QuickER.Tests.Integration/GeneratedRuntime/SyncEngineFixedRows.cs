@@ -162,6 +162,7 @@ internal static partial class SyncEngineFixedRows
             .. ForeignKeyMismatchRows(),
             .. FailurePathRows(),
             .. SendCancellationRows(),
+            .. OuterTransactionRows(),
             .. LogicalConstraintRows(),
             Row(
                 "apply-held-parent-present-locally-does-not-hold-its-children",
