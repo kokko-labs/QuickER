@@ -42,8 +42,8 @@ public sealed class MySqlProvider : IDatabaseProvider
     public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
         Capabilities.ForTableSchema(tableSchema);
 
-    /// <summary>同期の方言の宣言（図のスキーマの名前を当てる前）</summary>
-    private static SyncDialectCapabilities Capabilities { get; } =
+    /// <summary>同期の方言の宣言（<see cref="GetSyncCapabilities"/> が図のスキーマの名前を当てる前の値。同期スクリプトの組み立ても型の比べ方をここから引く）</summary>
+    internal static SyncDialectCapabilities Capabilities { get; } =
         new()
         {
             SupportsAlterColumn = true,

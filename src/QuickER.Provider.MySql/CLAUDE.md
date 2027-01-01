@@ -12,8 +12,8 @@
 - 接続先 DB に無い表を参照する外部キー（`FOREIGN_KEY_CHECKS = 0` で作った・参照先を後から落とした）も `ForeignKeyOutsideScope`（Detail＝`スキーマ.テーブル`）で告げる。
   - 判定は「テーブル辞書に辞書の照合でも無い」。衝突して捨てた表への参照は辞書の照合では見つかるので告げず（`TableNameCollision` が告げる）、子が捨てた表なら告げない。
 - ドットを含む表への参照は、外した表の集合を外部キーの読み込みへ渡して `ForeignKeyToExcludedTable` で告げる。
-- 逆向き（ほかのデータベースの表が、接続先の DB の表を参照する外部キー）は、`InboundForeignKeysSql` で列まで読んで計画へ渡す。計画は、その外部キーに断られる変更を外して名指しする（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
-  - 子の表への権限の無い利用者には `information_schema` に行が出ないので、計画は名指しできない（docs に明記）。
+- 逆向き（ほかのデータベースの表が、接続先の DB の表を参照する外部キー）は、`InboundForeignKeysSql` で列まで読んで、データベースにだけある物の一覧へ渡す（画面に出すだけで、計画は見ない）。
+  - 子の表への権限の無い利用者には `information_schema` に行が出ないので、一覧にも出ない。
 - 固定は `MySqlImportFidelityIntegrationTests` の `Import_ForeignKeyToMissingTable_IsExcludedWithWarning`／`Import_ForeignKeyToCollidedTable_IsNotReportedAsMissing`。mutation 実証済み。
 
 ### 表と制約の読み方
@@ -128,6 +128,18 @@
   - 付けないと、別の DB に同じ名前の表が在ればその表を黙って参照する。DB を選んでいない接続では必ず失敗させる。
 - 固定はほかに、実 MySQL の行 `realdb-mysql-support-index-*`・`realdb-mysql-pk-move-auto-increment-under-*`（台帳の項目 `m7-su1`）と `realdb-mysql-other-database-*`・DDL の表の行 `ddl-fk-only-child-schema-qualified-mysql`・`ddl-fk-other-schema-qualified-pairs-stay-plain-mysql`（台帳の項目 `m7-ub7`）。
 - 固定は `MySqlSyncScriptBuilderTests`（`DropForeignKey_RechecksLeftoverIndexAfterLaterDropOnSameTable` ほか）と実 MySQL の行（`realdb-mysql-fk-two-on-same-columns-reorder-referenced-pk-rebuilds-both`・`realdb-mysql-fk-drop-keeps-index-used-by-other-fk`・`realdb-mysql-uq-drop-supporting-fk-keeps-fk`・`realdb-mysql-fk-string-length-change-one-end-keeps-fk`）。mutation 実証済み。
+
+### 外部キーの検査（foreign_key_checks）
+
+- サーバーかセッションで検査を切った（0）MySQL は、ほかの DB の外部キーが参照する表の削除と、参照される列の型の変更を断らずに通し、その外部キーを壊れたまま残す（MySQL 8.4 と 8.0 の実測）。計画は図に入らない外部キーを見ないので、スクリプトが次の文の間だけ検査を入れ、DB に断らせる（`MySqlSyncScriptBuilder.AppendWithForeignKeyChecks`）。
+  - 表の削除：必ず入れる。カタログを条件にしないのは、子の表への権限が無い利用者には外部キーの行が見えず、見えなくても断らせるため。
+  - 列の型の変更：ほかの DB の外部キーがその列を参照しているときだけ入れる（`TABLE_SCHEMA <> DATABASE()`）。いつも入れると、親の表が無い外部キーを持つ表や、ほかの DB を参照する側の列の、今は通る変更まで断る。権限が無くて外部キーが見えないと守れない（残余）。
+  - 型が同じ列の変更（NULL の可否だけ）・説明・列順は、外部キーを壊さないので囲まない。図の型が前と同じか分からないとき（`AlterColumnStep.OldColumn` が無い）は囲む側に倒す。
+- 前の値は変数へ控え、文の後でその値へ戻す。`DEFAULT` では戻さない（MySQL はこの変数の `DEFAULT` を、サーバーの値の逆で入れる＝実測）。囲みは重ねない（同じ変数を内側が上書きし、1 のまま残る）。
+- 断られると、その接続の検査は 1 のまま残る。QuickER の「元に戻す」は新しい接続で流すので引き継がない。保存した SQL を外のツールの同じ接続で続けて流すときは残る（docs に明記）。
+- 検査の値で答えが変わるほかの文は囲まない：外部キーの追加は、親の無い行があっても今は通り、入れると 1452 で断る（新しい断りが増える）。主キー・一意制約・索引・列の削除は、検査を切っていても断るか通るかが同じ（実測）。
+- 壊すと：囲まないと、ほかの DB の外部キーが知らされずに壊れる。控えた値へ戻さないと、検査を切って使っている DB で、後ろの外部キーの付け直しが断られる。
+- ガード：期待の行 `realdb-mysql-foreign-key-checks-*`（実 MySQL。断られる形・通り続ける形・権限の無い利用者・検査の値が元へ戻ること・戻す SQL が値を引き継がないこと）。mutation 実証済み。
 
 ### 型を広げる変更と足す列
 

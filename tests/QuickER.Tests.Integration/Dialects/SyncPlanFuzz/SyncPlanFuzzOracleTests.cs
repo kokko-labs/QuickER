@@ -1807,22 +1807,23 @@ public sealed class SyncPlanFuzzOracleTests
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
-            DatabaseObjects = [],
-            Warnings = [warning],
-            UnmodeledConstraints = constraintColumns is null
+            DatabaseObjects = constraintColumns is null
                 ? []
                 :
                 [
-                    new UnmodeledConstraint(
-                        ConstraintNameKind.UniqueConstraint,
-                        null,
-                        "t",
-                        "note",
-                        constraintColumns.Split(','),
-                        null,
-                        []
+                    new SchemaTableObjects(
+                        new Entity { TableName = "t" },
+                        [
+                            new DatabaseObject
+                            {
+                                Kind = DatabaseObjectKind.DisabledConstraint,
+                                Name = "note",
+                                Columns = constraintColumns.Split(','),
+                            },
+                        ]
                     ),
                 ],
+            Warnings = [warning],
         };
         var after = new SchemaImportResult
         {

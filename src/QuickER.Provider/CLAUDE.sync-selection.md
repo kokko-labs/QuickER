@@ -45,17 +45,14 @@
 
 ### 図に入らない制約に断られる変更
 
-- 図に出ないのにキー・列・表の文を DB に断らせる制約（`UnmodeledConstraint`）を取込が持ち帰り、断られる項目を計画から外して名指しする（`SelectionRules.ExcludeChangesBlockedByUnmodeledConstraints`・`SyncPlanWarningKind.BlockedByUnmodeledConstraint`・Detail は「対象 (制約, …)」）。
-- 埋めるのは Oracle（無効化された主キー・一意制約・外部キーと、ほかのスキーマの表の外部キー）と MySQL（ほかのデータベースの表の外部キー）の取込だけ。ほかの 3 方言は空：SQL Server・PostgreSQL は断られれば外した制約も巻き戻る。
-- 外す項目：
-  - 図に無い外部キーを支えるキーを外す項目（主キーの変更・一意制約の削除と作り直し・主キーが置き換える一意制約・構成列の削除）。支えるかは `ForeignKeySupportAfterKeyDrop` の宣言で決め、支えるキーがほかに残れば外さない。
-  - 図に無い外部キーが参照する表の削除と列の削除。自分の表を参照するだけの外部キーは、表の削除では数えない（表と一緒に消える）。
-  - 参照する列の型の変更（`AlterColumnRequiresForeignKeyRebuild` の方言＝MySQL だけ。外部キーを張ったまま伸ばせる変更は `WidensForeignKeyColumnInPlace` で除く）。
-  - 2 列以上の無効化された制約の構成列の削除（1 列の制約は列と一緒に消える）、無効化された主キー・一意制約と同じ列の並びのキーの追加、同じ定義の外部キーの追加。
-- 両端の表を一緒に消す同期でも、参照される表の削除を外す（表を消す順は図に無い外部キーを知らない）。子の表が消えた次の同期で消せる。
-- 残余：子の表への権限が無い利用者にはカタログが外部キーを見せないので、名指しできず DB が断る。取り込まなかった自分のスキーマの表が持つ有効な外部キーも数えない。
-- 壊すと：Oracle の ORA-02273・ORA-02449・ORA-02261・ORA-12991・ORA-12992、MySQL の 1553・3730・3780 で文が断られ、その前で外した外部キーが名指しされずに消えたまま残る。
-- ガード：期待の行 `plan-disabled-constraint-*`（網と実 Oracle）・`plan-outside-foreign-key-*`（網と実 DB の Oracle・MySQL。`keeps-` で始まる形は外さない対照）・`SchemaSyncWarningTextTests`。
+- 図に出ないのに、キー・列・表の文を DB に断らせる制約がある：Oracle の無効化された主キー・一意制約・外部キーと、ほかのスキーマ（Oracle）・ほかのデータベース（MySQL）の表の外部キー。
+- 計画は、それに断られる変更を外さず、前もって知らせもしない。文を流し、DB が断って止まる。取込が読むその制約（`UnmodeledConstraint`）は、データベースにだけある物の一覧（画面に出すだけ）にしか使わない。
+  - 理由：断るかは DB が答える。計画で先に決めると DB の答えの写しを持つことになり、権限が無くて見えない制約には元から答えられない。
+- MySQL・Oracle では前の文が残るが、同期が付け直すはずだった制約は、止まった後の「外れたままの制約」の一覧に全部出て、戻せる（`ConstraintRestorePlans`）。
+- 検査を切った MySQL は断らずに壊すので、スクリプトの側で断らせる（`src/QuickER.Provider.MySql/CLAUDE.md`「外部キーの検査（foreign_key_checks）」）。
+- 残余（受け入れ）：Oracle で、一意制約を別の列へ移し、元の列に足す新しい名前の一意制約が、同じ列の無効化された制約のために断られる（ORA-02261）と、元の列の一意性は消え、一覧に出ない。移す変更は利用者が選んだもので、足すはずだった一意制約は次の差分に出る（docs に明記）。
+- 壊すと：計画にこの判定を足すと、DB が受ける変更を外すか、見えない制約で食い違う。
+- ガード：ソースの規則 `database-objects-not-read`・期待の行 `plan-disabled-constraint-*`（網と実 Oracle）・`plan-outside-foreign-key-*`（網と実 DB の Oracle・MySQL）。断られる行は、一覧に出ることと、戻すと DB が前と同じになることを見る。`keeps-` で始まる形は流れる対照。
 
 ### 除外の周
 
@@ -65,7 +62,7 @@
   - 当て方は `SelectionWithdrawals.Apply` の 1 か所：取り下げの順に、警告を並びの順に積み（同じ値の警告が既に積まれていれば積まない）、項目を外した項目の一覧へ積み、並びからその項目を落とす（代わりの項目があれば元の位置へ入れる）。警告の並びと外した項目の並びは、規則が返した取り下げの並びで決まる（列が残らない表の規則だけ表ごとにまとめた順・ほかは項目の順）。警告の無い取り下げは断る。
   - 代わりの項目を返すのは、選んでいない変更を前提にする項目の規則の 1 か所だけ（型の変更も含む列の変更は、元の項目を外し、NULL 許容化だけを外した複製を元の位置に残す）。
   - 列の無い表の追加（`ExcludeTablesWithoutColumns`）と、型の無い列を書く項目（`ExcludeColumnsWithoutType`＝`src/QuickER.Provider/CLAUDE.ddl-names.md`「型の無い列」）は、項目だけで決まるので、周の前にこの順に 1 回だけ外す（`SelectionRules.BeforeRounds`）。
-  - 周の中の順（`SelectionRules.EachRound`）：選んでいない変更を前提にする項目 → DB のビュー・トリガー・索引を壊す変更 → 位置で読み書きするビュー・トリガーの列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`。判定器のある方言＝再構築の方言だけ）→ 列が残らない表の列の削除 → 取込が捨てた物のある表の作り直し → DB の外の物で作り直せない表の作り直し（この 2 つは再構築の方言だけ。本体は `ExcludeRebuildsOfProtectedTables`）→ 図に入らない制約に断られる変更（`ExcludeChangesBlockedByUnmodeledConstraints`。取込の事実 `SyncPlanContext.UnmodeledConstraints` のある方言＝Oracle・MySQL だけ＝「図に入らない制約に断られる変更」）→ カタログが正しく返さない定義を書き直して壊す変更（`ExcludeChangesRewritingUnreadableColumns`。取込の事実 `SyncPlanContext.ColumnRewriteCheck` のある方言＝MySQL だけ＝`src/QuickER.Provider.MySql/CLAUDE.md`「カタログが正しく返さない定義」）→ 作る側が外れて、流すと一意性が消える項目（`ExcludeRemovalsLosingPromisedKeys`）→ 相手が外れた外部キーの組の残り（`ExcludeSplitForeignKeyReplacements`。この 2 つは「外す側と作る側に分かれた変更」）。
+  - 周の中の順（`SelectionRules.EachRound`）：選んでいない変更を前提にする項目 → DB のビュー・トリガー・索引を壊す変更 → 位置で読み書きするビュー・トリガーの列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`。判定器のある方言＝再構築の方言だけ）→ 列が残らない表の列の削除 → 取込が捨てた物のある表の作り直し → DB の外の物で作り直せない表の作り直し（この 2 つは再構築の方言だけ。本体は `ExcludeRebuildsOfProtectedTables`）→ カタログが正しく返さない定義を書き直して壊す変更（`ExcludeChangesRewritingUnreadableColumns`。取込の事実 `SyncPlanContext.ColumnRewriteCheck` のある方言＝MySQL だけ＝`src/QuickER.Provider.MySql/CLAUDE.md`「カタログが正しく返さない定義」）→ 作る側が外れて、流すと一意性が消える項目（`ExcludeRemovalsLosingPromisedKeys`）→ 相手が外れた外部キーの組の残り（`ExcludeSplitForeignKeyReplacements`。この 2 つは「外す側と作る側に分かれた変更」）。
   - 同期後の事実は、周が状態（`SelectionState`）として規則へ渡し、規則は自分で求め直さない（`PostSyncSchema.From` を呼ばない）。状態は 1 つの並びに 1 つで、作り直しを展開しない並びの事実（`PostSync`＝`PlanStage.ExclusionRound`）・削除と追加へ展開した並びの事実（`ExpandedPostSync`＝`PlanStage.ExclusionRoundExpanded`）・同期後も残る DB の制約（`RemainingConstraints`＝展開した並びから）を、初めて読まれたときに作って覚える。周は、取り下げを当てて並びが変わるたびに状態を作り直す（取り下げが無ければ次の規則も同じ状態を読む）。周が止まったときの状態は、周の後の警告（`WarnSetNullForeignKeysOnNotNullColumns`）も読む。周ごとに 1 つへ寄せない（同じ周の後ろの規則が、前の規則が外す前の並びか事実で判定すると、外す項目が変わる。普段の網の 25,996 ケースのうち 20 ケースで計画が変わった）。取り下げのたびに表の先頭へ戻る形にもしない（名指しの理由が入れ替わるケースが出る）。
   - 規則の並びは仕様。1 つの項目が 2 つの規則に当たるときは、規則の表で前の規則が名指しし、後ろの規則はその項目を外した後の並びを受ける。警告と外した項目は、項目の並びではなく規則の表の順に並ぶ。
     - 前提の欠け → 列が残らない表：主キーの列ともう 1 本の列だけの表で両方の列の削除を選び、主キーの変更を選ばないと、主キーの列の削除だけが前提の欠けで外れ、もう 1 本の列の削除は残る（入れ替えると両方が「列が残らない表」で外れる）。
@@ -77,7 +74,7 @@
   - 作り直さない表の主キーの変更が外れた後の、その新しい主キーを参照する別の表の外部キーの追加（SQLite の `foreign key mismatch`）。
 - 止まる理由：どの除外も項目を外すだけで戻さない。周ごとに少なくとも 1 つ外したときだけ次の周へ進み、外すほど残る制約と足りない前提は増えるだけ。除外を足すときは、前の周の判定が後の周の除外で「外さなくてよかった」に変わらないことを確かめる。
 - 先回りの並び（`PlanSelection.SettleMonotoneRules`）は、今の並びに、次の 2 つを除いた周の規則（`SelectionRules.MonotoneRounds`＝表の隣の 1 か所。表を書き下さない）を、周の本体（`PlanSelection.Rounds`）で何も外れなくなるまで当てた並び。除くのは、DB のビュー・トリガー・索引を壊す変更（`ExcludeChangesBreakingLiveDependents`）と、位置で読み書きする物の列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`）。
-  - 最終の計画の見込みで、最終の計画の並びを含むとは限らない。単調（選んだ項目が減るほど外す項目が増えるだけ）でない規則は、除く 2 つのほかに 4 つあり、先回りの規則に残る：列が残らない表の規則（`ExcludeDropsLeavingNoColumns`＝列の削除が 1 つ外れると残りを外さなくなる）・作るはずだった列の集合のキーを外す項目の規則（`ExcludeRemovalsLosingPromisedKeys`＝同じ集合を外す別の項目が先に外れると外さなくなる）・図に入らない制約の規則（`ExcludeChangesBlockedByUnmodeledConstraints`＝同じ外部キーを支える別のキーを外す項目が外れてキーが残ると外さなくなる）・読めない定義の規則（`ExcludeChangesRewritingUnreadableColumns`＝列の追加・削除が外れて動く列が変わると、列順の項目を外さなくなる。名前と作り直す表は変えない）。
+  - 最終の計画の見込みで、最終の計画の並びを含むとは限らない。単調（選んだ項目が減るほど外す項目が増えるだけ）でない規則は、除く 2 つのほかに 3 つあり、先回りの規則に残る：列が残らない表の規則（`ExcludeDropsLeavingNoColumns`＝列の削除が 1 つ外れると残りを外さなくなる）・作るはずだった列の集合のキーを外す項目の規則（`ExcludeRemovalsLosingPromisedKeys`＝同じ集合を外す別の項目が先に外れると外さなくなる）・読めない定義の規則（`ExcludeChangesRewritingUnreadableColumns`＝列の追加・削除が外れて動く列が変わると、列順の項目を外さなくなる。名前と作り直す表は変えない）。
   - 主キーを作りうる項目（表の追加・主キーの変更・列の変更）に限れば、総当たりでは最終の計画に残る項目が全部先回りに残る（網の関係 N4 が確かめる。証明ではなく、規則はこれに頼らない）。
   - ビューの規則と位置の規則は、判定器へ渡す作り直す表をほかの選んだ項目から求めるので、ほかの項目が外れると「外さなくてよかった」に変わりうる。そこで作り直す表だけを先回りの並びの作り直す表（`SelectionState.ProjectedRebuiltTables`＝`PlanSelection.RebuiltTablesAfterMonotoneRules`）で決める。試す項目・外す項目・名指しの順は今の並びのまま（規則の表と警告の並びの仕様を変えない）。
   - ビューの規則と位置の規則が読む作り直す表（SQLite だけ）は、最終の計画の作り直す表を含む。列が残らない表の規則は、ビューの規則と位置の規則が原因の表の列の削除を全部外すので、同じ表の項目を取り合わない。作るはずだった列の集合のキーを外す項目の規則（同じ表の外す側と作る側が一緒に外れる）は、SQLite では何も外さない。
@@ -107,6 +104,7 @@
   - 列の集合は `PromisedKeys.Of` が、利用者が選んだ項目の全部から決める（計画器が選択の前に取り下げる作り直しも含む）。
   - 外す項目が 2 つ以上あれば、一意制約を主キーより先に、次に名前の序数の順で 1 つだけ残す。主キーを残すと、新しい主キーを前提にする項目まで外れる。
   - 単調でないが先回りの並びに入れる（理由は「除外の周」）。
+- 一意性の規則の作る側が外れるのは、MySQL が前寄せの中で作り直しを取り下げたとき（`UniqueConstraintRebuildKeptForForeignKey`）だけ（実 DB で確かめた範囲）。外すと、作るはずだった列の一意性が知らされずに消える。実 DB の期待の行は `plan-unique-replacement-rebuild-kept-for-foreign-key`。
 - 選んでいない側は数えない。削除だけを選んだ同期は、選んだとおりに外す。作る側がなぜ外れたかは、外した規則の警告が名指しする。
 - SQLite は名前を保存しないので、外部キーの組は、親のキーが揃わない 2 本の作り直しと、削除と作り直しの組だけにできる。一意制約と主キーは 1 つの表の作り直しで一緒に変わるので、一意性の規則は何も外さない。
 - 目標の図が同じ表に同じ名前の一意制約を 2 本持つ形では、2 本目を必ず断られる変更として名指しし、項目は外さない（`src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」）。

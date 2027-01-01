@@ -96,6 +96,7 @@ internal static class SyncFailureReplay
                     row.Input is { RunsOnNet: true, Items: null, TableSchema: null, Real: { } real }
                     && real.ConnectionUser is null
                     && real.SavedFileSession is null
+                    && !real.RestoresAfterStop
                     && real.UnimportedDatabase is null
                     && real.OutsideFile is null
                     && real.AdminSetup.Count == 0

@@ -103,7 +103,6 @@
       "!**/SelectionRules.ChangesRewritingUnreadableColumns.cs",
       "!**/SelectionRules.ChangesShiftingPositionalDependents.cs",
       "!**/AssessmentRules.AddedTimestampsFilledWithZeroDates.cs",
-      "!**/SelectionRules.ChangesBlockedByUnmodeledConstraints.cs",
       "!**/SelectionRules.ColumnsWithoutType.cs",
       "!**/ForeignKeyStepDefinitions.cs",
       "!**/SchemaDiffService.cs",

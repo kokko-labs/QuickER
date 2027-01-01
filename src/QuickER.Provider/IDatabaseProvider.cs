@@ -114,14 +114,6 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
 
-    /// <summary>図に入らず、キー・列・表の文を DB に断らせる制約（図の外の情報）</summary>
-    /// <remarks>
-    /// 埋めるのは Oracle（無効化された制約・ほかのスキーマの表の外部キー）と MySQL（ほかのデータベースの表の外部キー）だけ。ほかの方言と、
-    /// そうした制約の無い DB では空。同期の画面が <see cref="SyncPlanContext.UnmodeledConstraints"/> へ渡し、計画がその制約に断られる変更を外す。
-    /// 取込だけでは使わないので、取込の警告には足さない。
-    /// </remarks>
-    public IReadOnlyList<UnmodeledConstraint> UnmodeledConstraints { get; init; } = [];
-
     /// <summary>DB の列の定義を、カタログから読んで書き直せるかを判定する入口（図の外の情報）</summary>
     /// <remarks>
     /// 現状は MySQL だけが埋める（カタログは、基本多言語面の外の文字を含む選択肢と、一部の式を正しく返さない）。この同期が書く型の選択肢も

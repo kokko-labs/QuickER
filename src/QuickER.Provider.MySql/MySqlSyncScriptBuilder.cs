@@ -258,8 +258,65 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     /// 実行時に列が無ければ失敗させる（選んだ列の変更が黙って何もしないのは誤り）。説明・列順の同期は、列が無ければ
     /// 何もしない（<see cref="AppendModifyColumnStatement"/>）。
     /// </para>
+    /// <para>
+    /// 型が変わる文は、ほかのデータベースの外部キーがこの列を参照しているときだけ、外部キーの検査を入れて流す
+    /// （<see cref="AppendWithForeignKeyChecks"/>）。検査を切ったサーバーは、参照される列の長さや文字集合の変更を通し、両端の型が食い違った
+    /// 外部キーを残す。いつも入れないのは、検査を切ったサーバーで今は通る変更（親の表が無い外部キーを持つ表の列・ほかのデータベースを参照する
+    /// 側の列）を断ってしまうため。図に在る外部キーは、計画が先に外すのでここには残らない。
+    /// </para>
+    /// <para>
+    /// NULL 許容だけが変わる文は、検査の有無で答えが変わらないので、入れずに流す。型が同じかは差分と同じ比べ方
+    /// （<see cref="SyncDialectCapabilities.AreSameType"/>）で決め、変更前の列（<see cref="AlterColumnStep.OldColumn"/>）が無ければ変わるとみなす。
+    /// </para>
     /// </remarks>
     protected override void AppendAlterColumn(StringBuilder sb, AlterColumnStep step)
+    {
+        if (
+            step.OldColumn is { } old
+            && MySqlProvider.Capabilities.AreSameType(old.DataType, step.Column.DataType)
+        )
+        {
+            AppendAlterColumnStatements(sb, step);
+            return;
+        }
+
+        var table = MySqlIdentifier.EscapeStringLiteral(
+            MySqlIdentifier.TableNameOnly(step.TableName)
+        );
+        var column = MySqlIdentifier.EscapeStringLiteral(step.Column.Name);
+        AppendWithForeignKeyChecks(
+            sb,
+            "IF(EXISTS(SELECT 1 FROM information_schema.KEY_COLUMN_USAGE k "
+                + $"WHERE {SchemaPredicate("k.REFERENCED_TABLE_SCHEMA", step.TableName)} "
+                + $"AND k.REFERENCED_TABLE_NAME = '{table}' AND k.REFERENCED_COLUMN_NAME = '{column}' "
+                + "AND k.TABLE_SCHEMA <> DATABASE()), 1, @@SESSION.foreign_key_checks)",
+            () => AppendAlterColumnStatements(sb, step)
+        );
+    }
+
+    /// <summary>文の間だけ、セッションの外部キーの検査（<c>foreign_key_checks</c>）を変える</summary>
+    /// <param name="sb">書き出し先</param>
+    /// <param name="value">文の間の値（SQL の式）</param>
+    /// <param name="append">文を書き出す処理</param>
+    /// <remarks>
+    /// <para>
+    /// 元の値は変数に控えて戻す。<c>DEFAULT</c> では戻さない：MySQL は <c>foreign_key_checks</c> の <c>DEFAULT</c> を、サーバーの値の逆で入れる。
+    /// </para>
+    /// <para>
+    /// 入れ子にしない（同じ変数を上書きして、元の値へ戻らなくなる）。文が断られると値は戻らないまま止まるが、後から流す SQL は別のセッションで
+    /// 始まる（実行器は流すたびに接続を開き直す）。
+    /// </para>
+    /// </remarks>
+    private static void AppendWithForeignKeyChecks(StringBuilder sb, string value, Action append)
+    {
+        sb.AppendLine("SET @quicker_fk_checks = @@SESSION.foreign_key_checks;");
+        sb.AppendLine($"SET SESSION foreign_key_checks = {value};");
+        append();
+        sb.AppendLine("SET SESSION foreign_key_checks = @quicker_fk_checks;");
+    }
+
+    /// <summary>列の変更の文（外部キーの検査の囲みを除く）を生成する</summary>
+    private static void AppendAlterColumnStatements(StringBuilder sb, AlterColumnStep step)
     {
         var col = step.Column;
 
@@ -494,10 +551,17 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     }
 
     /// <summary>DROP TABLE（テーブル削除）文を生成する</summary>
-    protected override void AppendDropTable(StringBuilder sb, DropTableStep step)
-    {
-        sb.AppendLine($"DROP TABLE {MySqlIdentifier.Quote(step.TableName)};");
-    }
+    /// <remarks>
+    /// いつも外部キーの検査を入れて流す（<see cref="AppendWithForeignKeyChecks"/>）。検査を切ったサーバーは、ほかのデータベースの外部キーに
+    /// 参照される表も黙って消し、参照先の無い外部キーを残す。参照する側の表への権限が無くても断られるように、
+    /// カタログは引かない（権限の無い表の外部キーは <c>information_schema</c> に出ない）。
+    /// </remarks>
+    protected override void AppendDropTable(StringBuilder sb, DropTableStep step) =>
+        AppendWithForeignKeyChecks(
+            sb,
+            "1",
+            () => sb.AppendLine($"DROP TABLE {MySqlIdentifier.Quote(step.TableName)};")
+        );
 
     /// <summary>外部キー制約を追加する ALTER TABLE 文を生成する</summary>
     protected override void AppendAddForeignKey(StringBuilder sb, AddForeignKeyStep step)

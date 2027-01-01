@@ -137,18 +137,6 @@ internal static partial class SourceRules
                     "QuickER の接続では作り直せない表"
                 ),
                 new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ChangesBlockedByUnmodeledConstraints.cs",
-                    "UnmodeledConstraints",
-                    1,
-                    "図に入らない制約に断られる変更"
-                ),
-                new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ChangesBlockedByUnmodeledConstraints.cs",
-                    "ColumnByteLengths",
-                    1,
-                    "図に入らない外部キーを張ったまま列を伸ばせるか"
-                ),
-                new(
                     "src/QuickER.Provider/Sync/Selection/SelectionRules.ChangesBreakingLiveDependents.cs",
                     "LiveDependentCheck",
                     1,

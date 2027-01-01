@@ -285,8 +285,7 @@ internal static class PlanSelection
     /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>。判定器のある方言だけ）・同期後に列が 1 本も残らない表の列の削除
     /// （<see cref="SelectionRules.ExcludeDropsLeavingNoColumns"/>。依存の除外の後の項目で数えるので、外れた項目は列の追加にも削除にも数えない）・
     /// 作り直さない表を作り直す項目（取込が捨てた物のある表＝<see cref="SelectionRules.ExcludeRebuildsLosingImportDiscardedContent"/>、
-    /// DB の外の物で作り直せない表＝<see cref="SelectionRules.ExcludeRebuildsBlockedByExternalDefinition"/>。再構築の方言だけ）・図に無い制約に断られる変更
-    /// （<see cref="SelectionRules.ExcludeChangesBlockedByUnmodeledConstraints"/>）・カタログが正しく返さない列の定義を壊す変更
+    /// DB の外の物で作り直せない表＝<see cref="SelectionRules.ExcludeRebuildsBlockedByExternalDefinition"/>。再構築の方言だけ）・カタログが正しく返さない列の定義を壊す変更
     /// （<see cref="SelectionRules.ExcludeChangesRewritingUnreadableColumns"/>）・流すと、選んだ項目が作るはずだった列の集合の一意性が DB から消える、一意制約の
     /// 削除・作り直しと主キーの変更（<see cref="SelectionRules.ExcludeRemovalsLosingPromisedKeys"/>）・同じ定義の外部キーを外す項目と作る項目の、もう片方が外れた項目
     /// （<see cref="SelectionRules.ExcludeSplitForeignKeyReplacements"/>）。後ろの 2 つは、どの規則が作る側を外しても見えるように最後に置く。

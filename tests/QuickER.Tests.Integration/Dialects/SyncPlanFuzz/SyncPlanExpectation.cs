@@ -86,6 +86,18 @@ internal static class ExpectationFacet
     /// <summary>実 DB の段：同期の後に取り込み直した図と目標の図の差分（書式は <see cref="Diff"/> と同じ・コミットしたときだけ）</summary>
     public const string AfterDiff = "afterdiff";
 
+    /// <summary>
+    /// 実 DB の段：途中で止まった同期の後に、製品の「外れたままの制約」の一覧に出た制約（1 行＝1 制約・書式は
+    /// <see cref="SyncFailureWorld.Describe"/>。<see cref="RealStage.RestoresAfterStop"/> の行だけ）
+    /// </summary>
+    public const string Missing = "missing";
+
+    /// <summary>
+    /// 実 DB の段：その一覧の制約を全部戻した後に取り込み直した図（書式は <see cref="Before"/> と同じ。DB が断った戻す文は
+    /// <c>refused {制約}: {エラーの 1 行目}</c> の行）
+    /// </summary>
+    public const string Restored = "restored";
+
     /// <summary>実 DB の段：同期の後のカタログの探針の面の接頭辞（<c>probe:{名前}</c>）</summary>
     public const string ProbePrefix = "probe:";
 
@@ -94,7 +106,7 @@ internal static class ExpectationFacet
 
     /// <summary>実 DB の段にだけある面か</summary>
     public static bool IsRealOnly(string facet) =>
-        facet is Outcome or Error or Script or Before or After or AfterDiff
+        facet is Outcome or Error or Script or Before or After or AfterDiff or Missing or Restored
         || facet.StartsWith(ProbePrefix, StringComparison.Ordinal)
         || facet.StartsWith(ProbeBeforePrefix, StringComparison.Ordinal);
 }
@@ -369,6 +381,9 @@ internal sealed class ExpectationBuilder
     /// <summary>実 DB の段：同期の後に取り込み直した図と目標の図の差分</summary>
     public FacetExpectations AfterDiff => new(this, ExpectationFacet.AfterDiff);
 
+    /// <summary>実 DB の段：止まった後に「外れたままの制約」の一覧に出た制約</summary>
+    public FacetExpectations Missing => new(this, ExpectationFacet.Missing);
+
     /// <summary>実 DB の段：同期の後のカタログの探針（行の <c>Probe</c> で宣言した名前）</summary>
     public FacetExpectations Probe(string name) => new(this, ExpectationFacet.ProbePrefix + name);
 
@@ -381,6 +396,17 @@ internal sealed class ExpectationBuilder
     /// </summary>
     public ExpectationBuilder Unchanged(params string[] except) =>
         Add(ExpectationFacet.After, ExpectationMatch.SameAs, [ExpectationFacet.Before, .. except]);
+
+    /// <summary>
+    /// 実 DB の段：止まった後に一覧の制約を全部戻すと、DB が同期の前と同じになる（<paramref name="except"/> に合う行は比べない＝止まるまでに
+    /// 流れた変更）
+    /// </summary>
+    public ExpectationBuilder RestoredUnchanged(params string[] except) =>
+        Add(
+            ExpectationFacet.Restored,
+            ExpectationMatch.SameAs,
+            [ExpectationFacet.Before, .. except]
+        );
 
     /// <summary>
     /// 実 DB の段：カタログの探針の行が同期の前と後で同じ（<paramref name="except"/> に合う行は比べない）

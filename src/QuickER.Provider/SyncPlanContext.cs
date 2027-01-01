@@ -41,7 +41,6 @@ public sealed class SyncPlanContext
             ImportWarnings = live.Warnings,
             LiveDependentCheck = live.LiveDependentCheck,
             RebuildBlockers = live.RebuildBlockers,
-            UnmodeledConstraints = live.UnmodeledConstraints,
             ColumnRewriteCheck = live.ColumnRewriteCheck,
         };
     }
@@ -147,13 +146,6 @@ public sealed class SyncPlanContext
     /// （<see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/>）。空なら何もしない。
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
-
-    /// <summary>図に入らず、キー・列・表の文を DB に断らせる制約（取込の結果＝<see cref="SchemaImportResult.UnmodeledConstraints"/>）</summary>
-    /// <remarks>
-    /// 合成には使わない。その制約に断られる項目を外すためだけに参照する（<see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/>）。
-    /// 空なら何もしない。名前の重なりだけを見る <see cref="UnmodeledConstraintNames"/> とは別の事実（列の並びと参照先を持つ）。
-    /// </remarks>
-    public IReadOnlyList<UnmodeledConstraint> UnmodeledConstraints { get; init; } = [];
 
     /// <summary>DB の列の定義を、カタログから読んで書き直せるかを判定する入口（取込の結果＝<see cref="SchemaImportResult.ColumnRewriteCheck"/>）</summary>
     /// <remarks>

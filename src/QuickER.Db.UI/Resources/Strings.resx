@@ -442,10 +442,6 @@ Do you want to save it to a file? This does not change the database.</value>
     <value>Note: the unique constraints and primary keys below are not dropped or changed. The constraint that would replace each one cannot be created, so dropping the old one would leave the database without uniqueness on those columns. The reason the replacement cannot be created is given in another note in this confirmation:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint" xml:space="preserve">
-    <value>Note: the changes below are left out because the database would refuse them. The constraint in parentheses, which the diagram does not show (a disabled constraint, or a foreign key of a table in another schema or database), still uses the key, column or table. Drop that constraint in the database, then sync again. If this sync drops the table that has the constraint, the change can go through in the next sync:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmColumnWithoutType" xml:space="preserve">
     <value>Note: the columns below have no data type in the diagram, so their changes (or the new table that has them) are left out. Set a data type in the diagram, then sync again:
 {0}</value>

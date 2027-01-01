@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
+using QuickER.Provider.Sync.Restore;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
@@ -89,6 +90,12 @@ internal sealed class RealStageInput
     /// <see cref="SyncPlanFuzzRunner.SyncAgainAsync"/>）
     /// </summary>
     public bool SyncsAgain { get; set; }
+
+    /// <summary>
+    /// 途中で止まったら、製品の「外れたままの制約」の一覧を取り、全部を戻して取り込み直すか（面は <see cref="ExpectationFacet.Missing"/> と
+    /// <see cref="ExpectationFacet.Restored"/>）
+    /// </summary>
+    public bool RestoresAfterStop { get; set; }
 
     /// <summary>
     /// 保存したファイル（<see cref="SyncScriptFile"/>）の中身を、この文の後に続けて流す（null なら、画面のスクリプトをそのまま流す）。
@@ -277,6 +284,15 @@ internal sealed class RealStage(RealStageInput input)
     public RealStage SyncAgain()
     {
         input.SyncsAgain = true;
+        return this;
+    }
+
+    /// <summary>
+    /// 途中で止まった後に、画面と同じ手順で、外れたままの制約の一覧を取って戻す（<see cref="RealStageInput.RestoresAfterStop"/>）
+    /// </summary>
+    public RealStage RestoresAfterStop()
+    {
+        input.RestoresAfterStop = true;
         return this;
     }
 
@@ -615,6 +631,11 @@ internal static class SyncPlanRealRunner
                     .QueryAsync(dialect, sql, ct, admin: true)
                     .ConfigureAwait(false);
             }
+
+            if (real.RestoresAfterStop && !outcome.Committed)
+            {
+                await RestoreAsync(dialect, testCase, outcome, facets, ct).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -751,6 +772,71 @@ internal static class SyncPlanRealRunner
         }
 
         return [.. problems.Select(p => $"{row.Id}: {p}")];
+    }
+
+    /// <summary>
+    /// 途中で止まった同期の後に、画面と同じ手順で、外れたままの制約の一覧を取り、1 つずつ戻して取り込み直す
+    /// </summary>
+    /// <remarks>
+    /// 何が外れたままか・どの文で戻すかは製品（<see cref="MissingConstraintTracker"/> と <see cref="ConstraintRestorePlans"/>）に
+    /// 答えさせ、合っているかは行の期待が前後の図で見る。
+    /// </remarks>
+    private static async Task RestoreAsync(
+        SyncPlanFuzzDialect dialect,
+        ExpectationRealCase testCase,
+        FuzzSeedOutcome outcome,
+        Dictionary<string, IReadOnlyList<string>> facets,
+        CancellationToken ct
+    )
+    {
+        // 計画の前に失敗した行（seed threw）は、違反として別に出る
+        if (outcome is not { Plan: { } plan, Before: { } before, After: { } stopped })
+        {
+            return;
+        }
+
+        var provider = dialect.Provider;
+        var capabilities = provider.GetSyncCapabilities(testCase.TableSchema);
+        var tracker = new MissingConstraintTracker(capabilities);
+        tracker.Begin(before, plan);
+        IReadOnlyList<SchemaConstraint> missing =
+        [
+            .. tracker.Observe(stopped).Select(m => m.Constraint),
+        ];
+        var refused = new List<string>();
+
+        foreach (var restore in ConstraintRestorePlans.Of(missing, tracker.Present, capabilities))
+        {
+            var result = await provider
+                .SyncExecutor.ExecuteAsync(
+                    testCase.ConnectionSettings(dialect),
+                    provider.SyncScriptBuilder.Build(restore.Plan),
+                    ct
+                )
+                .ConfigureAwait(false);
+
+            if (!result.Committed)
+            {
+                refused.Add(
+                    $"refused {SyncFailureWorld.Describe(restore.Constraint)}: {FirstLine(result.Error)}"
+                );
+            }
+        }
+
+        var restored = await SyncPlanFuzzRunner
+            .ImportAsync(
+                dialect,
+                testCase.TableSchema,
+                ct,
+                testCase.ImportConnectionString(dialect)
+            )
+            .ConfigureAwait(false);
+        facets[ExpectationFacet.Missing] = [.. missing.Select(SyncFailureWorld.Describe)];
+        facets[ExpectationFacet.Restored] =
+        [
+            .. SyncPlanRealProjection.Schema(restored),
+            .. refused,
+        ];
     }
 
     /// <summary>表明 1（失敗したのに警告が無い）の違反の文の頭</summary>

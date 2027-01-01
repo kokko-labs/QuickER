@@ -271,7 +271,7 @@ The notes follow the groups of the table's "In the diagram" column.
 - A **foreign key that points outside the imported scope** is skipped (on SQLite and MySQL this covers a key whose parent table does not exist)
 - **Disabled constraints** (`DISABLE` on Oracle, `NOCHECK CONSTRAINT` on SQL Server) are not imported.
   A disabled constraint enforces nothing, so importing it would make the diagram claim a guarantee the database does not provide.
-  On Oracle, even a disabled constraint makes the database refuse dropping some keys and columns, so diff sync leaves such changes out and names them (see [Changes that depend on each other](#changes-that-depend-on-each-other)).
+  On Oracle, even a disabled constraint makes the database refuse dropping some keys and columns, so diff sync can stop partway (see [Changes the database does not accept](#changes-the-database-does-not-accept)).
   A SQL Server foreign key added `WITH NOCHECK` but currently enabled *is* imported, because it is enforced from then on
 - A **table whose name contains a dot** is not imported, and each such table is named.
   The diagram reads the first dot of a table name as the separator between a schema and a table, so `Order.Lines` would be read as the table `Lines` in the schema `Order`.
@@ -741,14 +741,6 @@ SQLite rebuilds tables and uses its own order.
   A change that needs that table, such as its description, is left out and named with it, and the other changes still run
 - Except on SQLite, adding or changing a column that has no data type in the diagram, and adding a table that has such a column, is left out of the script, and the confirmation names the table and the column (see [Columns without a data type](#columns-without-a-data-type)).
   A change that needs that column or table is left out and named with it, and the other changes still run
-- On MySQL and Oracle, a change that the database would refuse because of a constraint the diagram does not show is left out of the script, and the confirmation names the change and the constraint.
-  Such constraints are the disabled constraints of Oracle, and the foreign keys that refer to a table of this diagram from a table in another schema (Oracle) or another database (MySQL).
-  Left out are changes that drop or alter the table, column, or key that such a foreign key refers to, dropping a column of a disabled Oracle constraint that has two or more columns, and adding a constraint with the same definition as a disabled one.
-  Drop that constraint in the database, then sync again.
-  When the same sync drops the table that has the constraint, the change that was left out can go through in the next sync.
-  When the connected user has no privileges on the table in the other schema or database, the database does not show its foreign key, so the confirmation cannot name it.
-  The database then refuses the statement while the script runs.
-  SQL Server and PostgreSQL have no such check (the whole script rolls back when a statement is refused, and the constraints stay as they were)
 - Composite (multi-column) foreign keys are handled as first-class: a relationship holds an ordered list of column pairs, so import, DDL generation, and sync all carry every pair.
   That includes the implicit drop-and-recreate triggered by a primary-key change and SQLite's table rebuilds, and a composite foreign key is never silently narrowed to a single column
 
@@ -794,7 +786,17 @@ Besides the additions above (except those that only may refuse rows), these chan
 
 Changes that are not listed can be refused too.
 Examples are adding a foreign key whose referenced columns are not exactly the primary key or a unique constraint, and dropping a unique constraint used by a foreign key that the sync keeps.
-What happens then is the same as when you run a listed change, described below.
+Changes refused because of these constraints, which the diagram does not show, are not listed either.
+
+- Disabled constraints of Oracle: the database refuses to drop a key, column, or table that a disabled foreign key refers to, to drop a column of a disabled constraint that has two or more columns, and to add a constraint with the same definition as a disabled one
+- Foreign keys that refer to a table of this diagram from a table in another schema (Oracle) or another database (MySQL): the database refuses to drop the key, column, or table they refer to.
+  MySQL also refuses to change the type of a column they refer to
+
+In both cases, drop that constraint in the database, then sync again.
+What happens when a change is refused is the same as when you run a listed change, described below.
+On Oracle, a sync can move a unique constraint to another column and add one with a different name on the original column.
+When a disabled constraint on the original column makes the database refuse that addition, the lost uniqueness of the original column does not appear in the list of constraints left dropped.
+The unique constraint that was to be added appears in the next diff.
 
 When selecting other changes as well would make it go through, those changes are named too.
 For a very large diff they are not named, because finding them takes too long.
@@ -829,6 +831,9 @@ Adding such a foreign key is selected at first, and the confirmation before runn
   MySQL refuses a statement that makes the columns of a primary key, unique constraint, or foreign key longer than 3,072 bytes in total (error 1071), or the columns of one row longer than 65,535 bytes in total (error 1118), even when the table has no rows.
   The sync changes columns before it drops columns, so a column that the same sync drops still counts toward the length of a row.
   If MySQL refuses the statement, shorten the columns in the diagram or take them out of the key.
+  When foreign key checks (`foreign_key_checks`) are turned off on MySQL, the sync script turns them on only around the statements that drop a table and the statements that change the type of a column that a foreign key of another database refers to, and then restores the previous value.
+  With the checks off, the database would not refuse those statements and would leave the foreign key of the other database broken.
+  For a column type change, the sync cannot turn the checks on when the connected user has no privileges on the table in the other database, because the foreign key is not visible.
   Among the drops run together, the drops of a unique constraint that is re-created (a named constraint whose columns change) and of a primary key that is replaced run last, so a refused sync leaves that key in its old form.
   When two or more of those keys are re-created, one of them would be lost whatever the order, so one unique constraint re-creation is left out of the script and named in the confirmation; the unique constraint left in place keeps supporting the foreign key, and the other changes still run.
   Some statements may be refused because of a foreign key the sync keeps, but the sync cannot tell beforehand.
@@ -999,7 +1004,8 @@ The file is UTF-8 with a BOM.
 - On MySQL, remove `NO_BACKSLASH_ESCAPES` from the `sql_mode` of the session if it is there.
   If you leave it on, descriptions that contain `\` or quotes are refused or stored with different text.
   The SQL in the file starts with `SET NAMES utf8mb4;`, which switches the connection to UTF-8. Do not remove it.
-  On a connection that is not UTF-8, non-ASCII text in an expression default can turn into `?` without an error
+  On a connection that is not UTF-8, non-ASCII text in an expression default can turn into `?` without an error.
+  When a statement is refused partway, foreign key checks (`foreign_key_checks`) can stay turned on for that connection, so run the rest on a new connection
 - On Oracle, set the character set in the environment variable `NLS_LANG` to `AL32UTF8` (`.AL32UTF8`).
   Without `SET DEFINE OFF`, an `&` in a name is read as a substitution variable.
   SQL*Plus may report `SP2-0734` for the first line, but because of the BOM it only skips that comment line

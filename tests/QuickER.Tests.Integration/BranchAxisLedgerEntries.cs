@@ -5613,7 +5613,7 @@ internal static class BranchAxisLedgerEntries
                 [
                     InWith(
                         "parent-side",
-                        LevelTarget.Row(ScenarioRows, "oracle-disabled-foreign-key-blocks-key-drop")
+                        Expect("plan-disabled-constraint-fk-blocks-pk-change-of-live-fk-oracle")
                     ),
                 ],
                 [
@@ -5681,16 +5681,13 @@ internal static class BranchAxisLedgerEntries
                     // 図の表が、範囲の外の表を参照する向き
                     InWith("child-side", StatementBoth("drop-column-outbound-composite")),
                     InWith("key-head", StatementBoth("drop-column-outbound-composite")),
-                ],
-                [
-                    Out(
+                    InWith(
                         "key-middle",
-                        LevelReason.Pending(
-                            Round2SecondFixesSlice,
-                            "範囲の外の表との複合の外部キーの、2 列目からを消す・変える形は流していない"
-                        )
+                        Expect("plan-outside-foreign-key-blocks-composite-member-column-drop"),
+                        Expect("realdb-mysql-foreign-key-checks-referenced-second-column-refused")
                     ),
-                ]
+                ],
+                []
             ),
             ["m7-mo-r1-same-columns-as-disabled-key"] = DirectionPositionIrrelevant(
                 "比べるのは 1 つの表のキーの列の並びの全体で、外部キーの端も列の変更も読まない"
@@ -19079,7 +19076,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-sa6",
-                "Oracle の無効化された外部キーは図に入らず差分に出ないので、参照するキーを外す文が ORA-02273 で断られることを計画が知らない。先に外した有効な外部キーは消えたまま残る（7b-SA6）",
+                "Oracle の無効化された外部キーは図に入らず差分に出ないので、参照するキーを外す文が ORA-02273 で断られる。計画は外さず、前もって言わない。先に外した有効な外部キーが「外れたままの制約」の一覧に出て戻せることを答える（7b-SA6）",
                 SyncPlan,
                 ["oracle"],
                 [
@@ -19105,13 +19102,11 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith(
                             "selected",
-                            LevelTarget.Row(
-                                ScenarioRows,
-                                "oracle-disabled-foreign-key-blocks-key-drop"
+                            Expect(
+                                "plan-disabled-constraint-fk-blocks-pk-change-of-live-fk-oracle"
                             ),
-                            LevelTarget.Row(
-                                ScenarioRows,
-                                "oracle-disabled-foreign-key-blocks-disabled-key-drop"
+                            Expect(
+                                "plan-disabled-constraint-fk-on-disabled-pk-blocks-pk-change-oracle"
                             ),
                             Expect("plan-disabled-constraint-fk-blocks-pk-change-oracle"),
                             Expect("plan-disabled-constraint-fk-blocks-unique-drop-oracle"),
@@ -19140,13 +19135,21 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique-alter-renamed",
                             AcceptPlan(
-                                "作り直しが外す一意制約は、新しい名前に依らず今の制約の名前と列で決まる（列の並びを変える作り直しの行 plan-disabled-constraint-fk-blocks-unique-rebuild-oracle が同じ文を外す）"
-                            )
+                                    "作り直しが外す一意制約は、新しい名前に依らず今の制約の名前と列で決まる（列の並びを変える作り直しの行 plan-disabled-constraint-fk-blocks-unique-rebuild-oracle で、同じ文を DB が断る）"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-disabled-constraint-fk-blocks-unique-rebuild-oracle"
+                                    )
+                                )
                         ),
                         .. OutEach(
                             AcceptPlan(
-                                "外部キーの文が阻まれるのは、無効化された外部キーと同じ定義になる追加だけで、作り直しも追加と同じ腕が比べる（行 plan-disabled-constraint-fk-blocks-same-fk-oracle）。暗黙の付け直しは DB に在る有効な外部キーで、同じ定義の無効化された外部キーは在り得ない"
-                            ),
+                                    "外部キーの文を Oracle が断るのは、無効化された外部キーと同じ定義になる追加だけで、作り直しが付ける文も追加と同じ（行 plan-disabled-constraint-fk-blocks-same-fk-oracle）。暗黙の付け直しは DB に在る有効な外部キーで、同じ定義の無効化された外部キーは在り得ない"
+                                )
+                                .ProvedBy(
+                                    ExpectRow("plan-disabled-constraint-fk-blocks-same-fk-oracle")
+                                ),
                             "implicit-fk",
                             "collateral-fk",
                             "fk-alter-action",
@@ -19171,10 +19174,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith(
                             "primary-key",
-                            LevelTarget.Row(
-                                ScenarioRows,
-                                "oracle-disabled-foreign-key-blocks-key-drop"
-                            )
+                            Expect("plan-disabled-constraint-fk-blocks-pk-change-of-live-fk-oracle")
                         ),
                         InWith(
                             "unique",
@@ -19189,9 +19189,8 @@ internal static class BranchAxisLedgerEntries
                         ),
                         InWith(
                             "no-key",
-                            LevelTarget.Row(
-                                ScenarioRows,
-                                "oracle-disabled-foreign-key-blocks-disabled-key-drop"
+                            Expect(
+                                "plan-disabled-constraint-fk-on-disabled-pk-blocks-pk-change-oracle"
                             )
                         ),
                     ],
@@ -19618,7 +19617,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-mo-r1-same-columns-as-disabled-key",
-                "Oracle の無効化された一意制約・主キーは図に入らないので、同じ列へ主キー・一意制約を足す文（ORA-02261）と、2 列以上の無効化された制約の列の片方を消す文（ORA-12991）が断られることを計画が知らない（MO-R1）",
+                "Oracle の無効化された一意制約・主キーは図に入らないので、同じ列へ主キー・一意制約を足す文（ORA-02261）と、2 列以上の無効化された制約の列の片方を消す文（ORA-12991）が断られる。計画は外さず、前もって言わない。先に外した制約が「外れたままの制約」の一覧に出て戻せることを答える（MO-R1）",
                 SyncPlan,
                 ["oracle"],
                 [
@@ -19754,7 +19753,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-outside-foreign-keys",
-                "ほかのスキーマ（Oracle）・ほかの DB（MySQL）の表の外部キーは取込の範囲の外で、参照されるキーの解除・表と列の削除・列の型の変更（MySQL）が断られることを計画が知らない。先に外した外部キーは消えたまま残る（SA6 の隣）",
+                "ほかのスキーマ（Oracle）・ほかの DB（MySQL）の表の外部キーは取込の範囲の外で、参照されるキーの解除・表と列の削除・列の型の変更（MySQL）が断られる。計画は外さず、前もって言わない。先に外した外部キーが「外れたままの制約」の一覧に出て戻せることと、外部キーの検査を切った MySQL でも表の削除と型の変更が断られることを答える（SA6 の隣）",
                 SyncPlan,
                 ["mysql", "oracle"],
                 [.. RolledBackDialects],
@@ -19788,8 +19787,14 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique-alter-renamed",
                             AcceptPlan(
-                                "作り直しが外す一意制約は、新しい名前に依らず今の制約の列で決まり、無効化された外部キーと同じ判定を通る（行 plan-disabled-constraint-fk-blocks-unique-rebuild-oracle）"
-                            )
+                                    "作り直しが外す一意制約は、新しい名前に依らず今の制約の列で決まり、DB は無効化された外部キーと同じ答えで断る（行 plan-disabled-constraint-fk-blocks-unique-rebuild-oracle）"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-disabled-constraint-fk-blocks-unique-rebuild-oracle"
+                                    ),
+                                    ExpectRow("plan-outside-foreign-key-blocks-unique-drop")
+                                )
                         ),
                         .. OutEach(
                             AcceptPlan("阻まれるのはキー・表・列の文で、外部キーの文は阻まれない"),
@@ -19813,14 +19818,15 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith("primary-key", Expect("plan-outside-foreign-key-blocks-pk-change")),
                         InWith("unique", Expect("plan-outside-foreign-key-blocks-unique-drop")),
-                    ],
-                    [
-                        Out(
+                        InWith(
                             "composite",
-                            AcceptPlan(
-                                "列の並びの比べ方は無効化された外部キーと同じ判定（行 plan-disabled-constraint-fk-blocks-composite-member-column-drop-oracle）"
+                            Expect("plan-outside-foreign-key-blocks-composite-member-column-drop"),
+                            Expect(
+                                "realdb-mysql-foreign-key-checks-referenced-second-column-refused"
                             )
                         ),
+                    ],
+                    [
                         .. OutEach(
                             AcceptPlan(
                                 "断るかはキーの列が計算列か・名前を持つかに依らず、キーの無い列は参照できない"
@@ -19849,14 +19855,26 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-outside-foreign-key-blocks-column-type-change"),
                             Expect("plan-outside-foreign-key-keeps-other-column-type-change")
                         ),
+                        InWith(
+                            "string-length",
+                            Expect(
+                                "realdb-mysql-foreign-key-checks-referenced-length-growth-refused"
+                            ),
+                            Expect("realdb-mysql-foreign-key-checks-referenced-length-cut-refused"),
+                            Expect("realdb-mysql-foreign-key-checks-referencing-column-passes")
+                        ),
                     ],
                     [
                         .. OutEach(
                             AcceptPlan(
-                                "型の種類を読まず、外部キーを張ったまま DB が受ける変更（宣言 ForeignKeyColumnWidening）かだけを読む"
-                            ),
+                                    "計画は変更を流すだけで、MySQL は両端の型が合わなくなる変更を、型の種類に依らず断る。検査の囲みは型の表記が変わるかだけを読む"
+                                )
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-mysql-foreign-key-checks-referenced-charset-refused"
+                                    )
+                                ),
                             "type-kind",
-                            "string-length",
                             "fixed-variable-swap",
                             "precision-scale"
                         ),

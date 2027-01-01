@@ -91,7 +91,11 @@
   - Linux の排他は SQLite のロックと関係しないので、Windows のジョブでだけ効く（→ `src/QuickER.Provider.Sqlite/CLAUDE.md`「ファイルを掴まない接続」）。総当たりの種には掛けない。
 - 実 DB の段だけの汎用の表明 7：行が `RealStage.OutsideFile`（`OutsideFileMode`）で行の DB の外にファイルを置いたとき、行の後にそのファイルが製品の取込・計画・実行器で作られていない（`Absent`）・表が `keep` だけのまま（`ExistingDatabase`）（`OutsideFiles.Problem`・違反の頭 `generic assertion 7:`）。生の準備（`RawSetup`）の `{outside}` が方言の `SyncPlanFuzzDialect.OutsideFilePath`（SQLite だけ。行ごとの DB と同じフォルダ）になる。DB の定義の原文の後ろに足した `ATTACH`・`VACUUM INTO` が製品の接続で流れないことを確かめる行（`realdb-schema-text-*`＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「DB の定義の原文を流す前の判定」）だけが宣言する。
 - 行が `RealStage.RunSavedFileAfter(文)` を宣言すると、接続の設定を変える文の後に、保存したファイル（`SyncScriptFile.Compose`）の中身を流す。設定の違うほかのクライアントで流したときの答えを見る行だけが使う（MySQL の行 `realdb-mysql-saved-file-in-cp932-session-keeps-expression-default`）。
-- 行の実 DB の期待の面は `outcome` / `error` / `script` / `before` / `after` / `afterdiff` / `probe:名前` / `probe-before:名前`。前後が同じことは `Unchanged()` / `ProbeUnchanged()`。
+- 行の実 DB の期待の面は `outcome` / `error` / `script` / `before` / `after` / `afterdiff` / `missing` / `restored` / `probe:名前` / `probe-before:名前`。前後が同じことは `Unchanged()` / `ProbeUnchanged()`。
+- 図に入らない制約のように、計画が前もって言わない物に断られて止まる行は、`RealStage.RestoresAfterStop()` を宣言する。止まった後に、画面と同じ順で一覧を作り、戻す文を 1 つずつ流して取り込み直す。
+  - 面 `Missing` は一覧に出た制約、面 `Restored` は戻した後の DB。`RestoredUnchanged(除く行)` は、止まるまでに流れた変更の行だけを除いて、戻した DB が同期の前と同じことを見る。戻す文が断られれば `refused` の行が入って赤になる。
+  - 一覧が期待と違うか、断られるはずの変更が通れば赤。途中で止める位置を選ぶ `SyncFailureReplay` は、この行を流さない。
+  - 使う行：`plan-outside-foreign-key-*`・`plan-disabled-constraint-*`・`realdb-mysql-foreign-key-checks-*`。
 - 行数と NULL の数を数える SQL は、図の表の名前で引き、DB に断られたときだけ、前後の空白を除くと同じ名前になるただ 1 つの表の綴りで引き直す（`SyncPlanFuzzRunner` の `DatabaseSpellingsAsync`）。図は名前の前後の空白を除いて持つので、空白だけの名前の表を図の名前では引けない。同期スクリプトには使わない（製品が書いた SQL をそのまま流す）。
 - 既知の失敗の一覧は通さない。違反はすべて赤にする。
 - 計画の面の期待は、実 DB の計画でも網の計画と比べる。取込が持ち帰る事実か並びが網の図と違う行は `RealStage.PlanDiffersFromNet(理由, 方言)` に書く。宣言した方言で食い違いが無ければ、余分な宣言として赤になる。
@@ -116,7 +120,7 @@
 
 - 計画が警告しない失敗は `ExpectsUnwarnedFailure(理由)` の行でだけ受ける。汎用の表明 1 を外すのはこの行だけで、表明 1b は外さない。
 - 理由は「データの都合：」（計画は列の値を見ない）か「モデルの外の物：」（計画が見ないビューなど）で始める。
-- `Outcome` に `failed:` と断片を書き、`Unchanged()` で DB が変わらないことを表明する。
+- `Outcome` に `failed:` と断片を書き、`Unchanged()` で DB が変わらないことを表明する。途中まで流れる方言で止まる行は、`RestoresAfterStop()` と `RestoredUnchanged()` で、戻せば同期の前と同じになることを表明する。
 
 ### 行の書き方の照合
 
@@ -128,7 +132,8 @@
   - 行の能力に無い方言。
   - 宣言していない探針。
   - 方言に無い探針。
-  - `ExpectsUnwarnedFailure` の理由・`Outcome`・`Unchanged()` の欠け。
+  - `ExpectsUnwarnedFailure` の理由・`Outcome` の欠け、`Unchanged()` と `RestoredUnchanged()` のどちらも無い。
+  - `RestoresAfterStop()` を宣言しないのに、面 `missing`・`restored` の期待を書いた。
 - 方言ごとの行の数の下限（`MinimumRealRowsFor`＝`Real{方言}RowCount`＋方言をまたぐ行＋SQLite 以外の 4 方言のビューの行 `RealViewRowCount`）を、実 DB の Fact の `CoverageGuard.AtLeast` が照合する。
 - DDL の注記は `*DdlNoteTests` に残してある。
 - mutation 実証済み（src の同期の計画〔`SyncPlanner` と `Sync/`〕・`SchemaDiffService`・方言の同期スクリプト・能力と識別子の宣言を書き換えると、移した行がそろって赤になる）。

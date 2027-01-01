@@ -271,16 +271,6 @@ public enum SyncPlanWarningKind
     KeyRemovalWithdrawn,
 
     /// <summary>
-    /// 選んだ項目を、図に入らない DB の制約（無効化された制約と、ほかのスキーマ・ほかのデータベースの表の外部キー）のために DB が断るので、
-    /// その項目を計画から外した（<see cref="SyncPlanContext.UnmodeledConstraints"/>＝Oracle・MySQL）
-    /// </summary>
-    /// <remarks>
-    /// 流すと、暗黙コミットの方言では、断られる前に外した外部キーが消えたまま残る。その制約を DB で削除すれば反映できる。外部キーの子の表を
-    /// この同期で消すときは、次の同期で反映できる。外した項目ごとに 1 件。
-    /// </remarks>
-    BlockedByUnmodeledConstraint,
-
-    /// <summary>
     /// 選んだ列の追加・変更か、その列を持つ表の追加を、図の列に型が無いので計画から外した（列の宣言に型を要する方言
     /// ＝<see cref="SyncDialectCapabilities.AllowsColumnWithoutType"/> が偽）
     /// </summary>
@@ -341,8 +331,6 @@ public enum SyncPlanWarningKind
 /// 同じ名前なら名前だけ）、
 /// <see cref="SyncPlanWarningKind.KeyRemovalWithdrawn"/> では一意制約か主キーを持つ表（Detail は「外さない一意制約の名前 (構成列, …)」か
 /// 「PRIMARY KEY (主キーの列, …)」）、
-/// <see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/> では外した項目の表（Detail は「外した対象 (断らせる制約, …)」。対象は制約名・列名・
-/// <c>PRIMARY KEY</c> か表の削除の <c>TABLE</c>、制約は <see cref="UnmodeledConstraint.DisplayName"/>）、
 /// <see cref="SyncPlanWarningKind.ColumnWithoutType"/> と <see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/> では列の表（Detail は列名）、
 /// <see cref="SyncPlanWarningKind.ForeignKeySharesUniqueConstraintName"/> では 2 つの制約を持つ表（Detail は「外部キーの名前 (一意制約の名前)」）、
 /// <see cref="SyncPlanWarningKind.SelectedForeignKeyTypesUncertain"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (子の列 型 → 親の列 型, …)」）
@@ -443,7 +431,6 @@ public sealed class SyncPlan
     /// （<see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/>）。</item>
     /// <item>同じ列の集合のキーを作る項目が外れ、流すと列の値の一意性が消える、一意制約の削除・作り直しと主キーの変更
     /// （<see cref="SyncPlanWarningKind.KeyRemovalWithdrawn"/>）。</item>
-    /// <item>図に入らない DB の制約に断られる項目（<see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/>）。</item>
     /// <item>図で型の無い列の追加・変更と、その列を持つ表の追加（<see cref="SyncPlanWarningKind.ColumnWithoutType"/>）。</item>
     /// </list>
     /// 型の変更も含む列の変更で NULL 許容化だけを外した項目もここに入る（型の変更は計画に残る）。警告と一覧は同じ箇所で必ず一緒に積む。

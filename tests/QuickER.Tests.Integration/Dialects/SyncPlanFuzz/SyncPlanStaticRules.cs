@@ -131,7 +131,7 @@ internal static class SyncPlanStaticRules
 {
     /// <summary>
     /// 失敗を予告しない種類の警告（項目を計画から外した・再構築の属性の喪失・列の削除に伴う一意制約の削除・説明の文字の置き換え・
-    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・外部キーを外す項目と作る項目の片方が外れたので残りを外した・カタログが正しく返さない列の定義を壊す変更を外した・一意性が消えるので一意制約か主キーを外さない・図に無い制約に断られる変更を外した・型の無い列の変更を外した・足す列を DB が使えない日時で埋めうる）
+    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・外部キーを外す項目と作る項目の片方が外れたので残りを外した・カタログが正しく返さない列の定義を壊す変更を外した・一意性が消えるので一意制約か主キーを外さない・型の無い列の変更を外した・足す列を DB が使えない日時で埋めうる）
     /// </summary>
     public static readonly IReadOnlySet<SyncPlanWarningKind> NonPredictingWarnings =
         new HashSet<SyncPlanWarningKind>
@@ -153,7 +153,6 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.ColumnDefinitionUnreadable,
             SyncPlanWarningKind.ForeignKeyReplacementWithdrawn,
             SyncPlanWarningKind.KeyRemovalWithdrawn,
-            SyncPlanWarningKind.BlockedByUnmodeledConstraint,
             SyncPlanWarningKind.ColumnWithoutType,
             SyncPlanWarningKind.AddedTimestampMayFillZeroDate,
         };

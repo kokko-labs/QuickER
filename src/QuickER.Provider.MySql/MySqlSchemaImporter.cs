@@ -162,7 +162,6 @@ public class MySqlSchemaImporter : ISchemaImporter
             PrimaryKeyNames = [],
             DatabaseObjects = databaseObjects,
             AutoIncrementColumns = autoIncrementColumns,
-            UnmodeledConstraints = unmodeledConstraints,
         };
     }
 
@@ -715,7 +714,7 @@ ORDER BY kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSI
         }
     }
 
-    /// <summary>ほかのデータベースの表が持つ、取り込んだ表への外部キーを読み込む（図には入れず、同期の計画へだけ渡す）</summary>
+    /// <summary>ほかのデータベースの表が持つ、取り込んだ表への外部キーを読み込む（図には入れず、データベースにだけある物の一覧へ渡す）</summary>
     private static async Task<IReadOnlyList<UnmodeledConstraint>> LoadInboundForeignKeysAsync(
         MySqlConnection conn,
         Dictionary<string, SchemaTableEntry> tables,

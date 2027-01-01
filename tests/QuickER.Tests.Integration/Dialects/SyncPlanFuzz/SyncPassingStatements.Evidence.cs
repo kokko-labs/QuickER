@@ -72,7 +72,7 @@ internal static partial class SyncPassingStatements
         mysql | AlterColumn | Passes | measured-type-change-beside-new-dates | 網
         mysql | AlterColumn | Passes | same-type | 読み
         mysql | AlterColumn | Passes | same-type-beside-dates | 読み
-        mysql | AlterColumn | Refused | inbound-foreign-key | 網
+        mysql | AlterColumn | Refused | inbound-foreign-key | 行列
         mysql | AlterColumn | Refused | kept-foreign-key | 行列
         mysql | AlterColumn | Refused | members-differ-only-by-case | 行列
         mysql | AlterColumn | Refused | outside-foreign-key | 行列
@@ -98,15 +98,15 @@ internal static partial class SyncPassingStatements
         mysql | DropForeignKey/2 | Refused | auto-increment-loses-index | 行列
         mysql | DropPrimaryKey | MayBeRefused | removal | 行列
         mysql | DropPrimaryKey | Passes | no-primary-key | 行列
-        mysql | DropPrimaryKey | Refused | inbound-foreign-key | 読み
+        mysql | DropPrimaryKey | Refused | inbound-foreign-key | 行列
         mysql | DropPrimaryKey | Refused | supports-foreign-key | 網
         mysql | DropPrimaryKey | Refused | unusable-date-default | 行列
         mysql | DropTable | Passes | drop-table | 行列
-        mysql | DropTable | Refused | inbound-foreign-key | 読み
+        mysql | DropTable | Refused | inbound-foreign-key | 行列
         mysql | DropTable | Refused | referenced-table | 読み
         mysql | DropUniqueConstraint | MayBeRefused | removal | 行列
         mysql | DropUniqueConstraint | Refused | auto-increment-loses-index | 読み
-        mysql | DropUniqueConstraint | Refused | inbound-foreign-key | 読み
+        mysql | DropUniqueConstraint | Refused | inbound-foreign-key | 行列
         mysql | DropUniqueConstraint | Refused | supports-foreign-key | 行列
         mysql | DropUniqueConstraint | Refused | unusable-date-default | 行列
         mysql | MoveColumn | Passes | move-column | 行列
@@ -171,13 +171,13 @@ internal static partial class SyncPassingStatements
         oracle | DropForeignKey | Passes | drop-foreign-key | 行列
         oracle | DropPrimaryKey | MayBeRefused | removal | 行列
         oracle | DropPrimaryKey | Passes | no-primary-key | 行列
-        oracle | DropPrimaryKey | Refused | inbound-foreign-key | 読み
+        oracle | DropPrimaryKey | Refused | inbound-foreign-key | 行列
         oracle | DropPrimaryKey | Refused | referenced-key | 網
         oracle | DropTable | Passes | drop-table | 行列
-        oracle | DropTable | Refused | inbound-foreign-key | 網
+        oracle | DropTable | Refused | inbound-foreign-key | 行列
         oracle | DropTable | Refused | referenced-table | 読み
         oracle | DropUniqueConstraint | MayBeRefused | removal | 行列
-        oracle | DropUniqueConstraint | Refused | inbound-foreign-key | 読み
+        oracle | DropUniqueConstraint | Refused | inbound-foreign-key | 行列
         oracle | DropUniqueConstraint | Refused | referenced-key | 行列
         oracle | SetColumnDescription | Passes | column-description | 行列
         oracle | SetTableDescription | Passes | table-description | 網

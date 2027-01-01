@@ -397,12 +397,12 @@ internal static partial class SourceRules
                 GuardFinder.Nodes(SyncExclusionCalls.Describe)
             ) with
             {
-                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 12 と、作り直さない表の規則 2 つから
+                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 11 と、作り直さない表の規則 2 つから
                 // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、単調でない規則を除いた表の初期化子が名指す 2 つと、
-                // 先回りの並びの関数がその表を読む 1 か所＝19。初期化子の EachRound.Where は、受け手の名前なので数えない）
+                // 先回りの並びの関数がその表を読む 1 か所＝18。初期化子の EachRound.Where は、受け手の名前なので数えない）
                 Floor = new(
                     GuardFinder.Nodes(SyncExclusionCalls.DescribeCandidate),
-                    19,
+                    18,
                     "選んだ項目を外す規則と規則の表への参照"
                 ),
             },

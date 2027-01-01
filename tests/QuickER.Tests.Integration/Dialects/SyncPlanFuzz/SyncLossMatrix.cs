@@ -392,7 +392,6 @@ internal static class SyncLossMatrix
             VirtualGeneratedColumns = full.VirtualGeneratedColumns,
             IndexLeadingColumns = full.IndexLeadingColumns,
             UnmodeledConstraintNames = full.UnmodeledConstraintNames,
-            UnmodeledConstraints = full.UnmodeledConstraints,
             ColumnByteLengths = full.ColumnByteLengths,
             ColumnDefaults =
             [
