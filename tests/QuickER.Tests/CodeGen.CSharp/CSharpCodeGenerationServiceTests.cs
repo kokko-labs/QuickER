@@ -616,7 +616,7 @@ public class CSharpCodeGenerationServiceTests
             .Contain(
                 "await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);"
             );
-        content.Should().NotContain("await transaction.RollbackAsync(cancellationToken);");
+        content.Should().NotContain("transaction.RollbackAsync(cancellationToken)");
     }
 
     /// <summary>コレクションの Contains（配列・List など）が SQL の IN 句へ変換されるコードが生成されることを検証する</summary>
@@ -785,7 +785,7 @@ public class CSharpCodeGenerationServiceTests
 
         result.HasErrors.Should().BeFalse();
         var content = result.Files[0].Content;
-        content.Should().Contain("public RowState RowState { get; set; } = RowState.Unchanged;");
+        content.Should().Contain("private RowState _rowState = RowState.Unchanged;");
         content.Should().Contain("DestinationTableName = _metadata.TableName,");
         // null 要素はリーダーへ渡す前に落とす（BulkInsert の共通契約＝スキップ）
         content.Should().Contain("entities.Where(entity => entity is not null)");
