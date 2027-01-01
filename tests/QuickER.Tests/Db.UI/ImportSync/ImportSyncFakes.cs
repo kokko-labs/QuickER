@@ -182,6 +182,9 @@ internal sealed class ImportSyncProvider(
     /// <summary>取込のプロバイダの名前（図の既定の対象と違う方言。取込の完了の知らせが方言の宣言を引くので、実在する方言の名前にする）</summary>
     public const string ImportOnlyName = DialectNames.MySql;
 
+    /// <summary>包んだ本物の方言</summary>
+    public IDatabaseProvider Dialect => inner;
+
     /// <summary>スキーマ取込</summary>
     public ImportSyncImporter Importer => importer;
 

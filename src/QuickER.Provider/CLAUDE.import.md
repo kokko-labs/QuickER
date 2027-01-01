@@ -60,6 +60,8 @@
 - MySQL の CHECK は 8.0.16 から問い合わせる（前の版は `ENFORCED` の列が無く、問い合わせが失敗する）。
 - 並びはカタログの返す順に依らず、種類 → 一意が先 → 名前（序数）→ 相手の表で決める。照合順序で変わる並びだと、何も変わっていない取り直しで図が未保存になる。
 - SQLite の CHECK は、カタログに無く、表の定義の原文を解くことになるので読まない（画面と docs で案内する）。
+- 同期の画面は、計画の文が持つ表の名前から `SchemaDatabaseObjects.ForTableNames` で物を引く。綴りまで同じ DB の表、無ければ綴りまで同じ図の表と組になった DB の表で、大文字小文字を畳まない（計画の名前は図か DB の綴りのそのまま）。畳むと、`Dup` と `dup` を両方持つ DB で、`dup` だけを変える同期に `Dup` の物を出す。
+  - ガード：`ImportSyncTests`（行 `sync-dialog-objects-lookup-*`）。mutation 実証済み。
 - ガード：`table:DatabaseObjectImport`（物の形 × 5 方言。出る物か出ない理由のどちらかを必ず持つ）・`DatabaseObjectCollectorTests`・`rule:database-objects-not-read`・`rule:sync-plan-context-readers`・`parity:sync-plan-context-members-declared`。
 
 ### 範囲外を参照する外部キー

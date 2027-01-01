@@ -710,4 +710,15 @@ Before you run it, also save the restore script with "Save Restore SQL".</value>
   <data name="SchemaSync_DetachedReplacedByPrimaryKey" xml:space="preserve">
     <value>{0} (will be replaced by the new primary key)</value>
   </data>
+  <data name="SchemaSync_TableObjectsHeader" xml:space="preserve">
+    <value>The tables this sync changes have the following settings ({0} table(s), {1} item(s)).
+They are not in the diagram, so the differences do not show them.</value>
+  </data>
+  <data name="SchemaSync_TableObjectsTable" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="SchemaSync_TableObjectsUnread" xml:space="preserve">
+    <value>For the tables this sync changes, QuickER could not read the settings that are
+not in the diagram, such as indexes and triggers.</value>
+  </data>
 </root>

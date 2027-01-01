@@ -95,6 +95,8 @@ internal sealed partial class ImportSyncHarness
                 );
             }
         }
+
+        CheckObjectsIgnored(vm, "選択");
     }
 
     /// <summary>同じ変更かを決める鍵（型・説明の中身は入れない。中身が変わっても、外した意思は同じ）</summary>

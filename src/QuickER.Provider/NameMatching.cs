@@ -63,6 +63,20 @@ internal sealed class NameLookup<T>
         return false;
     }
 
+    /// <summary>綴りまで同じ名前で要素を引く（1 件のときだけ見つかる）</summary>
+    /// <param name="name">引く名前（比較に使う形へ整えたもの）</param>
+    /// <param name="item">見つかった要素</param>
+    public bool TryGetExact(string name, out T item)
+    {
+        if (_exact.TryGetValue(name, out var exact))
+        {
+            return Unique(exact, out item);
+        }
+
+        item = null!;
+        return false;
+    }
+
     /// <summary>名前で引けるかを返す</summary>
     public bool Contains(string name) => TryGet(name, out _);
 

@@ -78,7 +78,6 @@ public static class UnsupportedTreatments
         Annotation,
         OmitWithAnnotation,
         Warning,
-        ExcludeWithWarning,
         Preserve,
         HandledNatively,
         HandledByRebuild,
@@ -1097,9 +1096,9 @@ public static class UnsupportedTreatments
             import: Same(None), // なし
             diff: Same(None), // なし
             sync: new TreatmentCell(
-                SqlServer: ExcludeWithWarning, // 作れない（1761）。選んだ追加・作り直しを外し、DB の外部キーは外し直さない
+                SqlServer: Warning, // 作れない（1761）。選んだ追加・作り直しは外さずに必ず断られる変更として名指しし、DB の外部キーは外し直さない
                 PostgreSql: Warning, // 作れるが、参照される親の行の削除・更新が失敗する
-                MySql: ExcludeWithWarning, // 作れない（1830）。選んだ追加・作り直しを外し、DB の外部キーは外し直さない
+                MySql: Warning, // 作れない（1830）。選んだ追加・作り直しは外さずに必ず断られる変更として名指しし、DB の外部キーは外し直さない
                 Oracle: Warning, // 作れるが、参照される親の行の削除が失敗する
                 Sqlite: Warning // 作れるが、参照される親の行の削除・更新が失敗する
             ),

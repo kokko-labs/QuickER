@@ -377,4 +377,40 @@
   <data name="ImportWarningHeading_SchemaStatementNotSingle" xml:space="preserve">
     <value>Objects whose stored definition is not a single CREATE statement ({0}):</value>
   </data>
+  <data name="DatabaseObjects_UniqueIndex" xml:space="preserve">
+    <value>Unique indexes</value>
+  </data>
+  <data name="DatabaseObjects_Index" xml:space="preserve">
+    <value>Indexes</value>
+  </data>
+  <data name="DatabaseObjects_Trigger" xml:space="preserve">
+    <value>Triggers</value>
+  </data>
+  <data name="DatabaseObjects_CheckConstraint" xml:space="preserve">
+    <value>CHECK constraints</value>
+  </data>
+  <data name="DatabaseObjects_ColumnDefault" xml:space="preserve">
+    <value>Columns with a default value</value>
+  </data>
+  <data name="DatabaseObjects_InboundForeignKey" xml:space="preserve">
+    <value>Foreign keys from tables outside the import</value>
+  </data>
+  <data name="DatabaseObjects_DisabledConstraint" xml:space="preserve">
+    <value>Disabled constraints</value>
+  </data>
+  <data name="DatabaseObjects_Expression" xml:space="preserve">
+    <value>expression</value>
+  </data>
+  <data name="DatabaseObjects_Partial" xml:space="preserve">
+    <value>Some rows only</value>
+  </data>
+  <data name="DatabaseObjects_Disabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="DatabaseObjects_FromTable" xml:space="preserve">
+    <value>from {0}</value>
+  </data>
+  <data name="DatabaseObjects_SqliteCheckNotRead" xml:space="preserve">
+    <value>CHECK constraints are not read from SQLite, so they are not listed here.</value>
+  </data>
 </root>

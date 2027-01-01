@@ -160,6 +160,7 @@ internal static class TableRegistry
             ["tests/QuickER.Tests/Gui/Views/DatabaseObjectCardTests.cs"],
             [
                 "src/QuickER.Gui/ViewModels/DatabaseObjectCard.cs",
+                "src/QuickER.Provider/DatabaseObjectText.cs",
                 "src/QuickER.Gui/Converters/DatabaseObjectCardConverter.cs",
                 "src/QuickER.Gui/MainWindow.xaml",
             ]

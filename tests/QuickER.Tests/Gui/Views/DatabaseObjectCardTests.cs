@@ -12,6 +12,7 @@ using QuickER.Resources;
 using QuickER.ViewModels;
 using Xunit;
 using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
+using ObjectStrings = QuickER.Provider.Resources.Strings;
 
 namespace QuickER.Tests.Gui.Views;
 
@@ -39,9 +40,9 @@ public class DatabaseObjectCardTests
             ],
             () =>
                 [
-                    $"# {Strings.DatabaseObjects_UniqueIndex}",
+                    $"# {ObjectStrings.DatabaseObjects_UniqueIndex}",
                     "ux_b: B, A",
-                    $"# {Strings.DatabaseObjects_Index}",
+                    $"# {ObjectStrings.DatabaseObjects_Index}",
                     "ix_a: A",
                 ]
         ),
@@ -70,11 +71,11 @@ public class DatabaseObjectCardTests
             ],
             () =>
                 [
-                    $"# {Strings.DatabaseObjects_Index}",
-                    $"ix_all: A, {Strings.DatabaseObjects_Expression} {{{Strings.DatabaseObjects_Partial}}} {{{Strings.DatabaseObjects_Disabled}}}",
-                    $"ix_partial: A {{{Strings.DatabaseObjects_Partial}}}",
-                    $"ix_disabled: A {{{Strings.DatabaseObjects_Disabled}}}",
-                    $"ix_expression: {Strings.DatabaseObjects_Expression}",
+                    $"# {ObjectStrings.DatabaseObjects_Index}",
+                    $"ix_all: A, {ObjectStrings.DatabaseObjects_Expression} {{{ObjectStrings.DatabaseObjects_Partial}}} {{{ObjectStrings.DatabaseObjects_Disabled}}}",
+                    $"ix_partial: A {{{ObjectStrings.DatabaseObjects_Partial}}}",
+                    $"ix_disabled: A {{{ObjectStrings.DatabaseObjects_Disabled}}}",
+                    $"ix_expression: {ObjectStrings.DatabaseObjects_Expression}",
                     "ix_unknown_columns:",
                 ]
         ),
@@ -100,17 +101,17 @@ public class DatabaseObjectCardTests
             ],
             () =>
                 [
-                    $"# {Strings.DatabaseObjects_Trigger}",
+                    $"# {ObjectStrings.DatabaseObjects_Trigger}",
                     "tr_on:",
-                    $"tr_off: {{{Strings.DatabaseObjects_Disabled}}}",
-                    $"# {Strings.DatabaseObjects_CheckConstraint}",
+                    $"tr_off: {{{ObjectStrings.DatabaseObjects_Disabled}}}",
+                    $"# {ObjectStrings.DatabaseObjects_CheckConstraint}",
                     "ck_a: A",
-                    $"# {Strings.DatabaseObjects_ColumnDefault}",
+                    $"# {ObjectStrings.DatabaseObjects_ColumnDefault}",
                     ": A, B",
-                    $"# {Strings.DatabaseObjects_InboundForeignKey}",
+                    $"# {ObjectStrings.DatabaseObjects_InboundForeignKey}",
                     $"fk_in: {From("sales.Lines")} / A",
                     $"fk_unknown_columns: {From("sales.Lines")}",
-                    $"# {Strings.DatabaseObjects_DisabledConstraint}",
+                    $"# {ObjectStrings.DatabaseObjects_DisabledConstraint}",
                     "pk_off: A",
                 ]
         ),
@@ -194,7 +195,7 @@ public class DatabaseObjectCardTests
                     )
             );
         card.UnreadNote.Should()
-            .Be(readFrom == "sqlite" ? Strings.DatabaseObjects_SqliteCheckNotRead : null);
+            .Be(readFrom == "sqlite" ? ObjectStrings.DatabaseObjects_SqliteCheckNotRead : null);
     }
 
     [Theory(
@@ -293,11 +294,11 @@ public class DatabaseObjectCardTests
             .Should()
             .ContainInOrder(
                 Title(2),
-                Strings.DatabaseObjects_Index,
-                Strings.DatabaseObjects_Partial,
+                ObjectStrings.DatabaseObjects_Index,
+                ObjectStrings.DatabaseObjects_Partial,
                 "ix_code",
                 "Code",
-                Strings.DatabaseObjects_ColumnDefault,
+                ObjectStrings.DatabaseObjects_ColumnDefault,
                 "Status"
             );
         Children<TextBoxBase>(card).Should().BeEmpty("読み取り専用");
@@ -338,7 +339,7 @@ public class DatabaseObjectCardTests
         Flush(window);
         VisibleTexts(card)
             .Should()
-            .Contain([Title(1), "tr_new", Strings.DatabaseObjects_SqliteCheckNotRead])
+            .Contain([Title(1), "tr_new", ObjectStrings.DatabaseObjects_SqliteCheckNotRead])
             .And.NotContain("ix_code");
 
         vm.UpdateDatabaseObjects(new Dictionary<Guid, TableDatabaseObjects>());
@@ -406,7 +407,7 @@ public class DatabaseObjectCardTests
 
     /// <summary>参照元の文</summary>
     private static string From(string table) =>
-        string.Format(Strings.DatabaseObjects_FromTable, table);
+        string.Format(ObjectStrings.DatabaseObjects_FromTable, table);
 
     /// <summary>カードの中身を 1 件 1 行で書く</summary>
     private static List<string> Lines(DatabaseObjectCard card) =>

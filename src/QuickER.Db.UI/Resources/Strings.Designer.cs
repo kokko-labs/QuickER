@@ -1253,5 +1253,23 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string SchemaSync_TableObjectsHeader {
+            get {
+                return ResourceManager.GetString("SchemaSync_TableObjectsHeader", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_TableObjectsTable {
+            get {
+                return ResourceManager.GetString("SchemaSync_TableObjectsTable", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_TableObjectsUnread {
+            get {
+                return ResourceManager.GetString("SchemaSync_TableObjectsUnread", resourceCulture);
+            }
+        }
+
     }
 }
