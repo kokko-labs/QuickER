@@ -332,24 +332,6 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                     }
                 )
                 .UnmodeledConstraintNames,
-            UnmodeledConstraints =
-            [
-                .. Live.HiddenConstraints.Select(hidden => new UnmodeledConstraint(
-                    hidden.Kind switch
-                    {
-                        "PRIMARY KEY" => ConstraintNameKind.PrimaryKey,
-                        "UNIQUE" => ConstraintNameKind.UniqueConstraint,
-                        "FOREIGN KEY" => ConstraintNameKind.ForeignKey,
-                        _ => throw new InvalidOperationException(hidden.Kind),
-                    },
-                    hidden.OutsideSchema,
-                    hidden.Table,
-                    hidden.Name,
-                    hidden.Columns,
-                    hidden.ReferencedTable,
-                    hidden.ReferencedColumns
-                )),
-            ],
         };
 }
 

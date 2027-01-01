@@ -1093,12 +1093,6 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
                 Strings.SchemaSync_ExecuteConfirmKeyRemovalWithdrawn,
                 BulletList(warnings.Select(w => $"{w.TableName}: {w.Detail}"))
             ),
-            // 図に入らない制約（無効化された制約・ほかのスキーマやデータベースの表の外部キー）に断られる変更を計画から外した
-            // （Detail は「外した対象 (断らせる制約, …)」）
-            SyncPlanWarningKind.BlockedByUnmodeledConstraint => string.Format(
-                Strings.SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint,
-                BulletList(warnings.Select(w => $"{w.TableName}: {w.Detail}"))
-            ),
             // 図で型の無い列を書く変更を計画から外した（Detail は列名）
             SyncPlanWarningKind.ColumnWithoutType => string.Format(
                 Strings.SchemaSync_ExecuteConfirmColumnWithoutType,

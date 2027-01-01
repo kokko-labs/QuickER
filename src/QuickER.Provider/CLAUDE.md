@@ -191,7 +191,7 @@
 - **一緒に選べば通る変更は、計画を作り直して確かめたものだけを `SyncPlanner.ExplainRefusedChanges` が返し、探す手間の上限（時間でなく手間）を超えたら全部を `null`（調べていない）にする。空は調べて無かった**：確かめないと通らないものを勧め、上限が無いと断られる変更の多い同期で確認が出るまでに数十秒掛かり、一部だけを出すと出なかった変更が「無い」と読める。→ `src/QuickER.Provider/CLAUDE.sync-refused.md`「一緒に選べば通る変更（PassingCompanions）」
 
 #### 図に入らない制約に断られる変更
-- **図に出ないのに DB に文を断らせる制約（Oracle の無効化された制約・ほかのスキーマの表の外部キー、MySQL のほかのデータベースの表の外部キー）を取込が計画の文脈へ持ち帰り（`UnmodeledConstraints`）、断られる変更を計画から外して名指しする（`ExcludeChangesBlockedByUnmodeledConstraints`）。権限が無くて見えない外部キーは名指しできない**：外さないと、キー・列・表の文が断られ、その前で外した外部キーが知らされずに消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」
+- **図に出ない制約（Oracle の無効化された制約、ほかのスキーマ・データベースの表の外部キー）に断られる変更は、計画から外さず、前もって言わずに流して DB に断らせる。検査（`foreign_key_checks`）を切った MySQL でも断らせるため、同期スクリプトは表の削除とほかの DB から参照される列の型の変更の間だけ検査を入れ、控えた値へ戻す**：判定を足すと DB の答えの写しになり、検査を入れないとほかの DB の外部キーが黙って壊れ、控えた値へ戻さないと通っていた付け直しが断られる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」・`src/QuickER.Provider.MySql/CLAUDE.md`「外部キーの検査（foreign_key_checks）」
 
 #### 除外の周
 - **計画が選んだ項目を外す規則（`SelectionRules` の `Exclude*`）は、どれも同じ形の `SelectionRule` で、規則の表（`SelectionRules.BeforeRounds`・`EachRound`）に並べ、何も外れなくなるまで繰り返す周（`PlanSelection.ExcludeUntilStable`）が表を順に回して取り下げを当てる（当て方は `SelectionWithdrawals.Apply` の 1 か所）。規則は同期後の事実を状態（`SelectionState`）から読んで自分で求め直さず、状態は並びごとに 1 つで、取り下げで並びが変わるたびに周が作り直す。規則の並びは仕様で、規則は周の中からだけ使い、項目を外さずに積む警告（作れる方言の SET NULL）は周の後に、周が止まったときの状態で 1 回だけ決める**：状態を作り直さないと、後ろの規則と周の後の警告が外す前の事実で判定する。周の外で外すと、周の中の判定が外れた項目を選ばれていると数えたまま残り、追加が名指しなしに DB で断られる。周の中で警告だけを積むと、後の周で外れた外部キーの警告が残る。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「除外の周」

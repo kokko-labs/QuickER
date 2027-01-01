@@ -27,8 +27,7 @@
       "**/SelectionWithdrawals.cs",
       "**/Withdrawal.cs",
       "**/SelectionState.cs",
-      "**/RemainingLiveConstraints.cs",
-      "**/SelectionRules.ChangesBlockedByUnmodeledConstraints.cs"
+      "**/RemainingLiveConstraints.cs"
     ]
   }
 }

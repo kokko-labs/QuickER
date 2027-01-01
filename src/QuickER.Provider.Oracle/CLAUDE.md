@@ -23,8 +23,8 @@
 - 取り込む範囲は接続ユーザーの自スキーマで、素の名前だけを返す（取込が `.` を含む表を返さないことを統合テストが固定する）。
 - PK・UNIQUE・FK と範囲外の外部キーの列挙の 4 クエリは `status = 'ENABLED'` で絞る（DISABLE された制約は何も強制しないので、取り込むと図が DB に無い保証を宣言する）。
   - 無効化された制約は告知専用の `DisabledConstraintsSql` で拾い、`DisabledConstraintExcluded`（`status = 'DISABLED'`）で告げる。
-- 無効化された制約と、ほかのスキーマの表が自スキーマの表を参照する外部キー（有効か無効かに依らない）は、`UnmodeledConstraintsSql` で列まで読んで計画へ渡す。どちらもキーの解除と表の削除を断らせる（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
-  - ほかのスキーマの表への権限の無い利用者には `all_constraints` に出ないので、計画は名指しできない（docs に明記）。
+- 無効化された制約と、ほかのスキーマの表が自スキーマの表を参照する外部キー（有効か無効かに依らない）は、`UnmodeledConstraintsSql` で列まで読んで、データベースにだけある物の一覧へ渡す（画面に出すだけ）。どちらもキーの解除と表の削除を断らせるが、計画は見ない（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
+  - ほかのスキーマの表への権限の無い利用者には `all_constraints` に出ないので、一覧にも出ない。
 - `TablesSql` は `temporary = 'N'` で絞り、一時表（`temporary = 'Y'`）・MV コンテナ表（`user_mviews`）・MV ログ表（`MLOG$_…`＝`user_mview_logs.log_table`）を除外する（「ビューは取り込まない」宣言と実装を一致させる）。
 - パーティション親は `user_tables.partitioned = 'YES'` で判定する。
 - 計算列は `user_tab_cols` を `user_generated = 'YES'` で絞り、`virtual_column='YES'` の列とする（`user_tab_columns` に virtual_column 列は無い）。

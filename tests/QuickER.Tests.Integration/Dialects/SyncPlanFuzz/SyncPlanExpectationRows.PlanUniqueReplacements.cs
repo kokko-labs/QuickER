@@ -28,8 +28,6 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     private const string UniqueReplacementHolder = "ur_a";
-    private const string UniqueBlockedReason =
-        "BlockedByUnmodeledConstraint(ur_c): n (ur_c.uq_off)";
     private const string SharedWithForeignKey = "ForeignKeySharesUniqueConstraintName(ur_c): n (n)";
 
     /// <summary>足す一意制約 n が、名前の重なりで断られる名指し</summary>
@@ -64,6 +62,26 @@ internal static partial class SyncPlanExpectationRows
 
         /// <summary>失敗した同期が DB を変えないか（取り込み直した図が前と同じ）</summary>
         public bool RollsBack { get; init; }
+
+        /// <summary>
+        /// 図に入らない制約に断られて途中で止まったときの、「外れたままの制約」の一覧の全部（流れるか、計画が名指しした断りなら null）
+        /// </summary>
+        public string[]? Listed { get; init; }
+
+        /// <summary>
+        /// Oracle が、同じ列の無効化された一意制約 uq_off のために n の追加を断り、そこで止まった期待（前の変更は流れたまま残る）
+        /// </summary>
+        /// <param name="listed">「外れたままの制約」の一覧の全部。利用者が選んで移した・消した一意制約と主キーは出ない</param>
+        public UniqueReplacementExpectation StoppedAtUnique(params string[] listed) =>
+            this with
+            {
+                Remaining =
+                [
+                    .. Remaining.Where(r => !r.StartsWith("ur_c n ", StringComparison.Ordinal)),
+                ],
+                Outcome = "failed: ORA-02261*",
+                Listed = listed,
+            };
     }
 
     /// <summary>一意制約を外す項目と作る項目の組の行</summary>
@@ -97,22 +115,6 @@ internal static partial class SyncPlanExpectationRows
         string holder,
         params string[] others
     ) => KeptAsIs([UniqueHeld(holder)], ["ur_c uq_a (v)", .. others]);
-
-    /// <summary>名前をずらす変更で、Oracle が n の追加を外し、uq_a を残す期待</summary>
-    /// <param name="withdrawn">外さないと名指しする一意制約</param>
-    /// <param name="remaining">同期の後の一意制約</param>
-    private static UniqueReplacementExpectation ShiftWithdrawn(
-        string withdrawn,
-        params string[] remaining
-    ) =>
-        new(
-            ["AlterUniqueConstraint ur_c uq=uq_a", "AddUniqueConstraint ur_c uq=n"],
-            [withdrawn],
-            remaining
-        )
-        {
-            Reasons = [UniqueBlockedReason],
-        };
 
     /// <summary>名前をずらす変更が全部通った期待</summary>
     private static UniqueReplacementExpectation ShiftApplied(params string[] others) =>
@@ -240,7 +242,7 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "chained",
-            "2 本の名前をずらし、Oracle は新しい一意制約 n を足せない（uq_a を残すと x を作る項目が無くなり、uq_b も残す）",
+            "2 本の名前をずらし、Oracle は新しい一意制約 n を足す所で断られて止まる",
             (s, d) =>
                 UniqueReplacementTables(s, d)
                     .WithUnique("ur_c", "uq_a", "w", "v")
@@ -251,51 +253,34 @@ internal static partial class SyncPlanExpectationRows
                     .WithUnique("ur_c", "uq_b", "w")
                     .WithUnique("ur_c", "n", "v", "w"),
             d =>
-                d == DialectNames.Oracle
-                    ? ShiftWithdrawn("ur_c uq_a (w, v)", "ur_c uq_a (w,v)", "ur_c uq_b (x)") with
-                    {
-                        Excluded =
-                        [
-                            "AlterUniqueConstraint ur_c uq=uq_a",
-                            "AlterUniqueConstraint ur_c uq=uq_b",
-                            "AddUniqueConstraint ur_c uq=n",
-                        ],
-                        Withdrawn = ["ur_c uq_a (w, v)", "ur_c uq_b (x)"],
-                    }
-                    : new([], [], ["ur_c uq_a (x)", "ur_c uq_b (w)", "ur_c n (v,w)"]),
+                StoppedOnOracle(d, new([], [], ["ur_c uq_a (x)", "ur_c uq_b (w)", "ur_c n (v,w)"])),
             disabledOnOracle: ["v", "w"]
         );
         yield return UniqueReplacementRows(
             "columns-in-other-order",
-            "ずらした先の列の並びも変え、Oracle は新しい一意制約 n を足せない（並びを見ずに同じ集合とみなす）",
+            "ずらした先の列の並びも変え、Oracle は新しい一意制約 n を足す所で断られて止まる",
             (s, d) => UniqueReplacementTables(s, d).WithUnique("ur_c", "uq_a", "w", "v"),
             (s, d) =>
                 UniqueReplacementTables(s, d)
                     .WithUnique("ur_c", "uq_a", "x")
                     .WithUnique("ur_c", "n", "v", "w"),
-            d =>
-                d == DialectNames.Oracle
-                    ? ShiftWithdrawn("ur_c uq_a (w, v)", "ur_c uq_a (w,v)")
-                    : new([], [], ["ur_c uq_a (x)", "ur_c n (v,w)"]),
+            d => StoppedOnOracle(d, new([], [], ["ur_c uq_a (x)", "ur_c n (v,w)"])),
             disabledOnOracle: ["v", "w"]
         );
         yield return UniqueReplacementRows(
             "twins-in-other-order-both-moved",
-            "列の並びだけが違う 2 本を両方ともほかの列へ移し、Oracle は新しい一意制約 n を足せない（1 本だけを残す）",
+            "列の並びだけが違う 2 本を両方ともほかの列へ移し、Oracle は新しい一意制約 n を足す所で断られて止まる",
             (s, d) =>
                 UniqueReplacementTables(s, d)
                     .WithUnique("ur_c", "uq_a", "v", "w", "x")
                     .WithUnique("ur_c", "uq_b", "w", "v", "x"),
             (s, d) => MovedTwins(UniqueReplacementTables(s, d)),
-            d =>
-                d == DialectNames.Oracle
-                    ? ShiftWithdrawn("ur_c uq_a (v, w, x)", "ur_c uq_a (v,w,x)", "ur_c uq_b (v,x)")
-                    : MovedTwinsApplied(),
+            d => StoppedOnOracle(d, MovedTwinsApplied()),
             disabledOnOracle: ["x", "v", "w"]
         );
         yield return UniqueReplacementRows(
             "twin-moved-and-new-column-referenced",
-            "残した一意制約が作るはずだった列 x への外部キーも足す（Oracle は、外部キーの参照先がキーでないので DB が断る。消えてよいのは作り直しを選んだ uq_b の古い形だけ）",
+            "ずらした一意制約が作る列 x への外部キーも足す（Oracle は n を足す所で断られて止まり、外部キーは足されない）",
             (s, d) =>
                 UniqueReplacementTables(s, d)
                     .WithUnique("ur_c", "uq_a", "v", "w", "x")
@@ -303,18 +288,7 @@ internal static partial class SyncPlanExpectationRows
             (s, d) =>
                 MovedTwins(UniqueReplacementTables(s, d))
                     .WithForeignKey("ur_c", UniqueReplacementHolder, "fk_x", ("x", "v")),
-            d =>
-                d == DialectNames.Oracle
-                    ? ShiftWithdrawn(
-                        "ur_c uq_a (v, w, x)",
-                        "ur_c uq_a (v,w,x)",
-                        "ur_c uq_b (v,x)"
-                    ) with
-                    {
-                        Reasons = [UniqueBlockedReason],
-                        Outcome = "failed: *",
-                    }
-                    : MovedTwinsApplied(),
+            d => StoppedOnOracle(d, MovedTwinsApplied()),
             disabledOnOracle: ["x", "v", "w"]
         );
         yield return UniqueReplacementRows(
@@ -577,17 +551,11 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "key-columns-in-other-order",
-            "複合の主キー (id, v) を w へ移し、Oracle は同じ列の並びを変えた一意制約 n(v, id) を足せない（並びを見ずに同じ集合とみなす）",
+            "複合の主キー (id, v) を w へ移し、Oracle は同じ列の並びを変えた一意制約 n(v, id) を足す所で断られて止まる",
             (s, d) => WithKey(UniqueReplacementTables(s, d), "id", "v"),
             (s, d) =>
                 WithKey(UniqueReplacementTables(s, d), "w").WithUnique("ur_c", "n", "v", "id"),
-            d =>
-                d == DialectNames.Oracle
-                    ? KeyKept("id, v", [])
-                    : KeyMoved("ur_c n (v,id)") with
-                    {
-                        Keys = ["ur_c (w)"],
-                    },
+            d => StoppedOnOracle(d, KeyMoved("ur_c n (v,id)") with { Keys = ["ur_c (w)"] }),
             disabledOnOracle: ["v", "id"]
         );
         yield return UniqueReplacementRows(
@@ -627,23 +595,10 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "key-kept-unique-kept",
-            "主キー (id, x) と一意制約 uq_a(v) の列を入れ替え、Oracle は n(x, id) を足せない（主キーの変更を外すと v のキーを作る項目が無くなり、uq_a も残す）",
+            "主キー (id, x) と一意制約 uq_a(v) の列を入れ替え、Oracle は n(x, id) を足す所で断られて止まる",
             (s, d) => PairKey(s, d).WithUnique("ur_c", "uq_a", "v"),
             (s, d) => PairKeyToUnique(UniqueReplacementTables(s, d), "v"),
-            d =>
-                d == DialectNames.Oracle
-                    ? KeyKept("id, x", []) with
-                    {
-                        Excluded =
-                        [
-                            "AlterPrimaryKey ur_c",
-                            "DropUniqueConstraint ur_c uq=uq_a",
-                            "AddUniqueConstraint ur_c uq=n",
-                        ],
-                        Withdrawn = ["ur_c PRIMARY KEY (id, x)", "ur_c uq_a (v)"],
-                        Remaining = ["ur_c uq_a (v)"],
-                    }
-                    : KeyMoved("ur_c n (x,id)"),
+            d => StoppedOnOracle(d, KeyMoved("ur_c n (x,id)")),
             disabledOnOracle: ["x", "id"]
         );
         yield return UniqueReplacementRows(
@@ -665,28 +620,15 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "key-blocked-in-swap",
-            "主キー id と一意制約 uq_a(w, v) の列を入れ替える。Oracle は同じ列 (v, w) の無効化された一意制約が主キーの変更を断る（id は主キーのまま、uq_a を残し、id の一意制約 n は持てないので外す）",
+            "主キー id と一意制約 uq_a(w, v) の列を入れ替える。Oracle は同じ列 (v, w) の無効化された一意制約が主キーの付与を断り、外した主キーが一覧に出る",
             (s, d) => UniqueReplacementTables(s, d).WithUnique("ur_c", "uq_a", "w", "v"),
             (s, d) =>
                 WithKey(UniqueReplacementTables(s, d), "v", "w").WithUnique("ur_c", "n", "id"),
             d =>
                 d == DialectNames.Oracle
-                    ? new(
-                        [
-                            "AlterPrimaryKey ur_c",
-                            "DropUniqueConstraint ur_c uq=uq_a",
-                            "AddUniqueConstraint ur_c uq=n",
-                        ],
-                        ["ur_c uq_a (w, v)"],
-                        ["ur_c uq_a (w,v)"]
-                    )
+                    ? KeyMoved("ur_c n (id)").StoppedAtUnique("PK_ur_c PRIMARY KEY *") with
                     {
-                        Reasons =
-                        [
-                            "BlockedByUnmodeledConstraint(ur_c): PRIMARY KEY (ur_c.uq_off)",
-                            "SelectedItemRequiresUnselectedItem(ur_c): n (PRIMARY KEY)",
-                        ],
-                        Keys = ["ur_c (id)"],
+                        Keys = [],
                     }
                     : KeyMoved("ur_c n (id)") with
                     {
@@ -696,24 +638,17 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "key-kept-new-key-referenced",
-            "外した主キーの変更が作るはずだった主キー v を、足す外部キーが参照する（Oracle は外部キーの追加も外れる）",
+            "主キーの変更が作る主キー v を、足す外部キーが参照する（Oracle は n を足す所で断られて止まり、外部キーは足されない）",
             (s, d) => PairKey(s, d),
             (s, d) =>
                 PairKeyToUnique(UniqueReplacementTables(s, d), "v")
                     .WithForeignKey("ur_c", UniqueReplacementHolder, "fk_v", ("v", "v")),
-            d =>
-                d == DialectNames.Oracle
-                    ? KeyKept(
-                        "id, x",
-                        ["AddForeignKey ur_a.v fk=fk_v"],
-                        "SelectedItemRequiresUnselectedItem(ur_a): fk_v (PRIMARY KEY)"
-                    )
-                    : KeyMoved("ur_c n (x,id)"),
+            d => StoppedOnOracle(d, KeyMoved("ur_c n (x,id)")),
             disabledOnOracle: ["x", "id"]
         );
         yield return UniqueReplacementRows(
             "key-kept-columns-change-nullability",
-            "主キーに入る w を NOT NULL に、主キーから外れる id を NULL 許容にする変更も選ぶ（Oracle は主キーが残るので、id の変更だけが外れる）",
+            "主キーに入る w を NOT NULL に、主キーから外れる id を NULL 許容にする変更も選ぶ（Oracle は n を足す所で断られて止まる）",
             (s, d) =>
             {
                 PairKey(s, d);
@@ -724,17 +659,7 @@ internal static partial class SyncPlanExpectationRows
                 PairKeyToUnique(UniqueReplacementTables(s, d), "w");
                 s.Col("ur_c", "id").IsNullable = true;
             },
-            d =>
-                d == DialectNames.Oracle
-                    ? KeyKept(
-                        "id, x",
-                        ["AlterColumn ur_c.id"],
-                        "SelectedItemRequiresUnselectedItem(ur_c): id (PRIMARY KEY)"
-                    )
-                    : KeyMoved("ur_c n (x,id)") with
-                    {
-                        Keys = ["ur_c (w)"],
-                    },
+            d => StoppedOnOracle(d, KeyMoved("ur_c n (x,id)") with { Keys = ["ur_c (w)"] }),
             disabledOnOracle: ["x", "id"]
         );
         yield return UniqueReplacementRows(
@@ -804,22 +729,6 @@ internal static partial class SyncPlanExpectationRows
         static UniqueReplacementExpectation KeyMoved(params string[] uniques) =>
             new([], [], uniques) { Keys = ["ur_c (v)"] };
 
-        // Oracle が n を足せず、主キーの変更も外した期待
-        static UniqueReplacementExpectation KeyKept(
-            string key,
-            string[] others,
-            params string[] reasons
-        ) =>
-            new(
-                ["AlterPrimaryKey ur_c", "AddUniqueConstraint ur_c uq=n", .. others],
-                [$"ur_c PRIMARY KEY ({key})"],
-                []
-            )
-            {
-                Reasons = [UniqueBlockedReason, .. reasons],
-                Keys = [$"ur_c ({key.Replace(" ", "", StringComparison.Ordinal)})"],
-            };
-
         // 作る側が断られ、主キーも一意制約も変わらない期待
         static UniqueReplacementExpectation KeyRefused(
             string[] keys,
@@ -839,7 +748,7 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="reversedExpected">並びを逆にした行の期待（省けば <paramref name="expected"/>）</param>
     /// <param name="setup">実 DB の段の、同期の前に流す文（流さない方言は null）</param>
     /// <param name="disabledOnOracle">
-    /// Oracle の DB の ur_c に置く、無効化された一意制約 uq_off の列（同じ列の並びのキーの追加を DB が断るので、計画がその追加を外す）
+    /// Oracle の DB の ur_c に置く、無効化された一意制約 uq_off の列（図に入らず、同じ列の並びのキーの追加を DB が断って止まる）
     /// </param>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> UniqueReplacementRows(
         string shape,
@@ -918,7 +827,9 @@ internal static partial class SyncPlanExpectationRows
                 {
                     if (disabled is not null)
                     {
-                        r.Setup($"{disabled.ToSql()};", DialectNames.Oracle);
+                        r.Setup($"{disabled.ToSql()};", DialectNames.Oracle)
+                            .RestoresAfterStop()
+                            .ExpectsUnwarnedFailure(HiddenConstraintRefuses);
                     }
 
                     foreach (var dialect in dialects)
@@ -1007,7 +918,24 @@ internal static partial class SyncPlanExpectationRows
         {
             x.Unchanged();
         }
+
+        // 一覧に出た主キーは戻る。利用者が選んで移した・消したキーと、NULL 許容の変更は戻らない
+        if (expected.Listed is { } listed)
+        {
+            x.Missing.Exact(listed)
+                .RestoredUnchanged(
+                    listed.Length == 0 ? ["uq ur_c *", "pk ur_c *", "col ur_c.*"] : ["uq ur_c *"]
+                );
+        }
     }
+
+    /// <summary>無効化された一意制約のために、Oracle だけが n を足す所で止まる期待</summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="applied">全部が流れる方言の期待</param>
+    private static UniqueReplacementExpectation StoppedOnOracle(
+        string dialect,
+        UniqueReplacementExpectation applied
+    ) => dialect == DialectNames.Oracle ? applied.StoppedAtUnique() : applied;
 
     /// <summary>一意制約と主キーの名前がスキーマの中で重なれない方言か</summary>
     private static bool SchemaScoped(string dialect) =>

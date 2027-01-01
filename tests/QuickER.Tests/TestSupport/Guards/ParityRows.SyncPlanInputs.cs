@@ -28,7 +28,7 @@ internal static partial class ParityRows
                     ]
             )
             {
-                MinimumCanon = 15,
+                MinimumCanon = 14,
             },
         ];
 }

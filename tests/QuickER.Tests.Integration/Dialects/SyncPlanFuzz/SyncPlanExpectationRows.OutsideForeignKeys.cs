@@ -11,12 +11,12 @@ using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenar
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 計画の段と実 DB の段の期待の行：ほかのスキーマ（Oracle）・ほかの DB（MySQL）の表の外部キーが断らせる変更を、計画が外して名指しする
+/// 計画の段と実 DB の段の期待の行：ほかのスキーマ（Oracle）・ほかの DB（MySQL）の表の外部キーが断らせる変更を、計画は外さずに流し、DB が断る
 /// </summary>
 /// <remarks>
 /// <para>
 /// 子の表は取込の範囲の外にあり、図に入らない。DB は、参照されるキーの解除・参照される表と列の削除を断り、MySQL は参照される列の型の
-/// 変更も断る。どの行も、外した項目と、子の表をスキーマ・DB の名前つきで名指しする。
+/// 変更も断る。計画は前もって言わない。断られる行は、同じ同期が先に外した外部キーが一覧に出て、戻すと DB が前と同じになることを見る。
 /// </para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
@@ -53,8 +53,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, type) => KeyedTable(s, type, "dk_p", "id"),
                 (s, type) => KeyedTable(s, type, "dk_p", "id", "w"),
                 toPrimaryKey,
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY"]
+                refused: KeyDropRefused
             ),
             OutsideRow(
                 "disabled-blocks-pk-change",
@@ -65,8 +64,7 @@ internal static partial class SyncPlanExpectationRows
                 {
                     IsDisabled = true,
                 },
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY"],
+                refused: KeyDropRefused,
                 dialects: oracle
             ),
             OutsideRow(
@@ -79,8 +77,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 (s, type) => KeyedTable(s, type, "dk_p", "id"),
                 toUnique,
-                ["DropUniqueConstraint dk_p*"],
-                ["uq_dk_p"]
+                refused: KeyDropRefused
             ),
             OutsideRow(
                 "blocks-member-column-drop",
@@ -96,10 +93,25 @@ internal static partial class SyncPlanExpectationRows
                     s["dk_p"].Columns.Remove(s.Col("dk_p", "v"));
                 },
                 toUnique,
-                ["DropColumn dk_p.v*", "DropUniqueConstraint dk_p*"],
-                ["v", "uq_dk_p"]
+                refused: KeyDropRefused
             ),
-            // 自分のスキーマにも、外部キーの無い同じ名前の表 dk_c がある（取り違えると、一緒に消えるとみなして親の表の削除を流す）
+            OutsideRow(
+                "blocks-composite-member-column-drop",
+                "参照される 2 列の一意制約の 2 列目を消す",
+                (s, type) =>
+                {
+                    KeyedTable(s, type, "dk_p", "id");
+                    s.Unique("dk_p", "uq_dk_p", "v", "w");
+                },
+                (s, type) =>
+                {
+                    KeyedTable(s, type, "dk_p", "id");
+                    s["dk_p"].Columns.Remove(s.Col("dk_p", "w"));
+                },
+                HiddenConstraint.ForeignKey("dk_c", "fk_dk", ["v", "w"], "dk_p", ["v", "w"]),
+                refused: KeyDropRefused
+            ),
+            // 自分のスキーマにも、外部キーの無い同じ名前の表 dk_c がある（dk_c は先に消え、親の表の削除で止まる）
             OutsideRow(
                 "blocks-table-drop-beside-same-name-child",
                 "参照される表と、範囲の外の子の表と同じ名前の自分の表を一緒に消す",
@@ -111,10 +123,10 @@ internal static partial class SyncPlanExpectationRows
                 },
                 (s, type) => KeyedTable(s, type, "dk_k", "id"),
                 toPrimaryKey,
-                ["DropTable dk_p*"],
-                ["TABLE"]
+                refused: TableDropRefused,
+                applied: ["* dk_c*"]
             ),
-            // 子の表の名前が、参照される自分の表と同じ（取り違えると、自分の表への外部キーとみなして表の削除を流す）
+            // 子の表の名前が、参照される自分の表と同じ
             OutsideRow(
                 "blocks-table-drop-of-same-name",
                 "同じ名前の範囲の外の表に参照される表を消す",
@@ -125,8 +137,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 (s, type) => KeyedTable(s, type, "dk_k", "id"),
                 HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"]),
-                ["DropTable dk_p*"],
-                ["TABLE"]
+                refused: TableDropRefused
             ),
             OutsideRow(
                 "blocks-column-type-change",
@@ -138,9 +149,7 @@ internal static partial class SyncPlanExpectationRows
                     s.Col("dk_p", "id").DataType = WiderOutsideType(type);
                 },
                 toPrimaryKey,
-                ["AlterColumn dk_p.id*"],
-                ["id"],
-                blockedOn: mySql
+                refused: d => d == DialectNames.MySql ? "Referencing column*incompatible" : null
             ),
             // 型を変えない列の変更は、参照されていても通る
             OutsideRow(
@@ -157,9 +166,7 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_p", "uq_dk_p", "v");
                     s.Col("dk_p", "v").IsNullable = true;
                 },
-                toUnique,
-                [],
-                []
+                toUnique
             ),
             // 外部キーを張ったまま DB が受ける変更（長さのバイト数が同じ組に収まる可変長の文字列）は止めない
             OutsideRow(
@@ -172,8 +179,6 @@ internal static partial class SyncPlanExpectationRows
                     s.Col("dk_p", "id").DataType = "varchar(50)";
                 },
                 toPrimaryKey,
-                [],
-                [],
                 dialects: mySql,
                 mySqlChildType: "varchar(20)"
             ),
@@ -186,9 +191,7 @@ internal static partial class SyncPlanExpectationRows
                     KeyedTable(s, type, "dk_p", "id");
                     s.Col("dk_p", "w").DataType = WiderOutsideType(type);
                 },
-                toPrimaryKey,
-                [],
-                []
+                toPrimaryKey
             ),
             OutsideRow(
                 "on-other-key-keeps-pk-change",
@@ -203,9 +206,7 @@ internal static partial class SyncPlanExpectationRows
                     KeyedTable(s, type, "dk_p", "id", "w");
                     s.Unique("dk_p", "uq_dk_p", "v");
                 },
-                toUnique,
-                [],
-                []
+                toUnique
             ),
             // Oracle は主キーと同じ列の一意制約を持てない
             OutsideRow(
@@ -222,11 +223,15 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_p", "uq_dk_p", "id");
                 },
                 toPrimaryKey,
-                [],
-                [],
                 dialects: mySql
             ),
         ];
+
+        static string KeyDropRefused(string dialect) =>
+            dialect == DialectNames.Oracle ? "ORA-02273" : "Cannot drop index";
+
+        static string TableDropRefused(string dialect) =>
+            dialect == DialectNames.Oracle ? "ORA-02449" : "Cannot drop table";
     }
 
     /// <summary>行の整数の型（<see cref="RealCrossDialectScenarios.IntType"/> の 5 方言の綴り）を広げた型</summary>
@@ -244,10 +249,9 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="live">接続先の DB の形（図と整数の型）</param>
     /// <param name="target">図の形（図と整数の型）</param>
     /// <param name="foreignKey">範囲の外の表が持つ外部キー</param>
-    /// <param name="excluded">計画が外し、反映の後にも差分に残る項目（空なら全部が流れる）</param>
-    /// <param name="subjects">外した項目ごとの名指しの対象（主キー・制約の名前・列・表）</param>
+    /// <param name="refused">方言ごとの、DB が断るエラーの断片（<c>null</c> なら全部が流れる。省けばどの方言でも流れる）</param>
+    /// <param name="applied">断られるまでに流れた変更が変える図の行（戻した後の比べから除く）</param>
     /// <param name="dialects">流す方言（省けば MySQL と Oracle）</param>
-    /// <param name="blockedOn">断る方言（省けば流す方言の全部。ほかの方言では全部が流れる）</param>
     /// <param name="mySqlChildType">MySQL の子の表の外部キーの列の型</param>
     private static ScenarioRow<SyncPlanExpectationInput> OutsideRow(
         string shape,
@@ -255,15 +259,13 @@ internal static partial class SyncPlanExpectationRows
         Action<S, string> live,
         Action<S, string> target,
         HiddenConstraint foreignKey,
-        string[] excluded,
-        string[] subjects,
+        Func<string, string?>? refused = null,
+        string[]? applied = null,
         string[]? dialects = null,
-        string[]? blockedOn = null,
         string mySqlChildType = "int"
     )
     {
         dialects ??= OutsideForeignKeyDialects;
-        blockedOn ??= dialects;
 
         return Row(
                 $"plan-outside-foreign-key-{shape}",
@@ -273,6 +275,12 @@ internal static partial class SyncPlanExpectationRows
             .LiveWith(w =>
             {
                 live(w.Live, X.IntType(w.Capability));
+
+                if (refused is not null)
+                {
+                    DetachedPair(w.Live, w.Capability, changed: false);
+                }
+
                 w.Live.HiddenConstraints.Add(
                     foreignKey with
                     {
@@ -280,55 +288,41 @@ internal static partial class SyncPlanExpectationRows
                     }
                 );
             })
-            .TargetWith(w => target(w.Target, X.IntType(w.Capability)))
-            .Select(X.SelectSelectable)
-            .Expect(e =>
+            .TargetWith(w =>
             {
-                foreach (var dialect in dialects)
-                {
-                    e.For(
-                        dialect,
-                        x =>
-                        {
-                            if (excluded.Length == 0 || !blockedOn.Contains(dialect))
-                            {
-                                x.Excluded.Empty().Warnings.Absent("BlockedByUnmodeledConstraint*");
-                                return;
-                            }
+                target(w.Target, X.IntType(w.Capability));
 
-                            var child =
-                                $"{OutsideSchemaOf(dialect)}.{foreignKey.Table}.{foreignKey.Name}";
-                            x.Excluded.Unordered(excluded)
-                                .Warnings.Count("BlockedByUnmodeledConstraint*", subjects.Length)
-                                .Warnings.Contains([
-                                    .. subjects.Select(subject =>
-                                        $"BlockedByUnmodeledConstraint(dk_p): {subject} ({child})"
-                                    ),
-                                ]);
-                        }
-                    );
+                if (refused is not null)
+                {
+                    DetachedPair(w.Target, w.Capability, changed: true);
                 }
             })
+            .Select(X.SelectSelectable)
+            .Expect(e => e.Excluded.Empty().Refused.Empty().Warnings.Empty())
             .OnRealDatabase(r =>
             {
                 SetUpOutsideChild(r, foreignKey, mySqlChildType);
+
+                if (refused is not null)
+                {
+                    r.RestoresAfterStop().ExpectsUnwarnedFailure(HiddenConstraintRefuses);
+                }
+
                 r.Expect(e =>
                 {
-                    e.Outcome.Exact("committed");
-
                     foreach (var dialect in dialects)
                     {
                         e.For(
                             dialect,
                             x =>
                             {
-                                if (excluded.Length == 0 || !blockedOn.Contains(dialect))
+                                if (refused?.Invoke(dialect) is { } error)
                                 {
-                                    x.AfterDiff.Empty();
+                                    ExpectStoppedAndRestored(x, error, applied ?? []);
                                 }
                                 else
                                 {
-                                    x.AfterDiff.Unordered(excluded);
+                                    x.Outcome.Exact("committed").AfterDiff.Empty();
                                 }
                             }
                         );
@@ -343,6 +337,58 @@ internal static partial class SyncPlanExpectationRows
                         (tag, dialect) => tag.Except(dialect, OutsideExclusionReason(dialect))
                     )
             );
+    }
+
+    /// <summary>図に入らない制約に断られる行の、計画が警告しない失敗の理由</summary>
+    private const string HiddenConstraintRefuses =
+        "モデルの外の物：図に入らない制約が変更を断る。計画は前もって言わない";
+
+    /// <summary>止まるまでに <see cref="DetachedPair"/> の型の変更が流れた図の行</summary>
+    private const string PairTypeChanged = "col zz_*";
+
+    /// <summary>
+    /// 型の変更のために計画が外して付け直す外部キー zz_fk の組（断られる変更で止まると、zz_fk が外れたまま残る）
+    /// </summary>
+    /// <param name="s">図</param>
+    /// <param name="dialect">方言名</param>
+    /// <param name="changed">型を変えた後の図か</param>
+    private static void DetachedPair(S s, string dialect, bool changed)
+    {
+        var type =
+            !changed ? X.IntType(dialect)
+            : dialect == DialectNames.Oracle ? "VARCHAR2(10)"
+            : "varchar(10)";
+        s.Table("zz_k", S.Pk("id", type));
+        s.Table("zz_c", S.Pk("id", X.IntType(dialect)), S.Nullable("k", type));
+        s.Fk("zz_k", "zz_c", "zz_fk", ("id", "k"));
+    }
+
+    /// <summary>
+    /// 実 DB の段の期待：DB が断って止まり、先に外した zz_fk が一覧に出て、戻すと DB が前と同じになる
+    /// </summary>
+    /// <param name="x">期待</param>
+    /// <param name="error">エラーの断片</param>
+    /// <param name="applied">止まるまでに流れた変更が変える図の行</param>
+    /// <param name="reattached">zz_fk を付け直した後で止まるか（一覧は空になる）</param>
+    /// <param name="alsoMissing">一覧に出る、zz_fk のほかの制約</param>
+    private static void ExpectStoppedAndRestored(
+        ExpectationBuilder x,
+        string error,
+        string[] applied,
+        bool reattached = false,
+        params string[] alsoMissing
+    )
+    {
+        x.Outcome.Exact($"failed: *{error}*").RestoredUnchanged(applied);
+
+        if (reattached)
+        {
+            x.Missing.Empty();
+        }
+        else
+        {
+            x.Missing.Exact([.. alsoMissing, "zz_fk FOREIGN KEY *"]);
+        }
     }
 
     /// <summary>範囲の外の外部キーの行を、その方言で流さない理由</summary>
@@ -365,8 +411,13 @@ internal static partial class SyncPlanExpectationRows
         string mySqlType
     )
     {
-        var column = foreignKey.Columns.Single();
-        var referenced = foreignKey.ReferencedColumns.Single();
+        string Columns(string format, IEnumerable<string>? columns = null) =>
+            string.Join(
+                ", ",
+                (columns ?? foreignKey.Columns).Select(column =>
+                    format.Replace("{c}", column, StringComparison.Ordinal)
+                )
+            );
 
         r.AdminSetup(
                 $"DROP DATABASE IF EXISTS `{OutsideMySqlDatabase}`;CREATE DATABASE `{OutsideMySqlDatabase}`;"
@@ -375,9 +426,9 @@ internal static partial class SyncPlanExpectationRows
             )
             // 修飾の無い親は子の表の DB から探されるので、接続先の DB の名前を実行時に入れる
             .RawSetup(
-                $"SET @s = CONCAT('CREATE TABLE `{OutsideMySqlDatabase}`.`{foreignKey.Table}` (`id` int NOT NULL, `{column}` {mySqlType} NOT NULL, "
-                    + $"PRIMARY KEY (`id`), CONSTRAINT `{foreignKey.Name}` FOREIGN KEY (`{column}`) REFERENCES `', DATABASE(), "
-                    + $"'`.`{foreignKey.ReferencedTable}` (`{referenced}`))'); PREPARE s FROM @s; EXECUTE s; DEALLOCATE PREPARE s;",
+                $"SET @s = CONCAT('CREATE TABLE `{OutsideMySqlDatabase}`.`{foreignKey.Table}` (`id` int NOT NULL, {Columns($"`{{c}}` {mySqlType} NOT NULL")}, "
+                    + $"PRIMARY KEY (`id`), CONSTRAINT `{foreignKey.Name}` FOREIGN KEY ({Columns("`{c}`")}) REFERENCES `', DATABASE(), "
+                    + $"'`.`{foreignKey.ReferencedTable}` ({Columns("`{c}`", foreignKey.ReferencedColumns)}))'); PREPARE s FROM @s; EXECUTE s; DEALLOCATE PREPARE s;",
                 DialectNames.MySql
             )
             // 子の表が残ると、参照される側の表を消せない
@@ -388,7 +439,7 @@ internal static partial class SyncPlanExpectationRows
             .AdminSetup(RealOracleScenarios.DropOtherSchemaSql, DialectNames.Oracle)
             .AdminSetup(RealOracleScenarios.CreateOtherSchemaSql, DialectNames.Oracle)
             .AdminSetup(
-                $"CREATE TABLE OTHER.\"{foreignKey.Table}\" (\"id\" NUMBER(10) NOT NULL PRIMARY KEY, \"{column}\" NUMBER(10) NOT NULL);\n"
+                $"CREATE TABLE OTHER.\"{foreignKey.Table}\" (\"id\" NUMBER(10) NOT NULL PRIMARY KEY, {Columns("\"{c}\" NUMBER(10) NOT NULL")});\n"
                     + $"GRANT ALTER, SELECT ON OTHER.\"{foreignKey.Table}\" TO ORACLE;",
                 DialectNames.Oracle
             )
@@ -397,8 +448,8 @@ internal static partial class SyncPlanExpectationRows
                 DialectNames.Oracle
             )
             .Setup(
-                $"ALTER TABLE OTHER.\"{foreignKey.Table}\" ADD CONSTRAINT \"{foreignKey.Name}\" FOREIGN KEY (\"{column}\") "
-                    + $"REFERENCES ORACLE.\"{foreignKey.ReferencedTable}\" (\"{referenced}\"){(foreignKey.IsDisabled ? " DISABLE" : "")};",
+                $"ALTER TABLE OTHER.\"{foreignKey.Table}\" ADD CONSTRAINT \"{foreignKey.Name}\" FOREIGN KEY ({Columns("\"{c}\"")}) "
+                    + $"REFERENCES ORACLE.\"{foreignKey.ReferencedTable}\" ({Columns("\"{c}\"", foreignKey.ReferencedColumns)}){(foreignKey.IsDisabled ? " DISABLE" : "")};",
                 DialectNames.Oracle
             )
             .AdminTeardown(RealOracleScenarios.DropOtherSchemaSql, DialectNames.Oracle);

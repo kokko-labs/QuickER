@@ -10,12 +10,12 @@ using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenar
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 計画の段と実 DB の段の期待の行：図に入らない無効化された制約（Oracle）が断らせる変更を、計画が外して名指しする
+/// 計画の段と実 DB の段の期待の行：図に入らない無効化された制約（Oracle）が断らせる変更を、計画は外さずに流し、DB が断る
 /// </summary>
 /// <remarks>
 /// <para>
 /// 無効化された外部キーは、参照するキーの解除を止める。無効化された一意制約・主キーは、同じ列の並びの主キー・一意制約の追加を止める。
-/// どちらも、外した項目と、無効化された制約の表と名前の両方を名指しする。
+/// 計画は前もって言わない。断られる行は、同じ同期が先に外した外部キーが一覧に出て、戻すと DB が前と同じになることを見る。
 /// </para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
@@ -51,8 +51,27 @@ internal static partial class SyncPlanExpectationRows
                 s => ParentAndChild(s),
                 s => ParentAndChild(s, "id", "w"),
                 [toPrimaryKey],
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY (dk_c.fk_dk)"]
+                refused: "ORA-02273"
+            ),
+            // 同じ主キーを有効な外部キーも参照すると、主キーの変更が先に外したその外部キーも外れたまま残る
+            DisabledRow(
+                "fk-blocks-pk-change-of-live-fk",
+                "無効化された外部キーと有効な外部キーが参照する主キーの列を足し、元の列に一意制約を付ける",
+                item,
+                s =>
+                {
+                    ParentAndChild(s);
+                    LiveChild(s);
+                },
+                s =>
+                {
+                    ParentAndChild(s, "id", "w");
+                    s.Unique("dk_p", "uq_dk_id", "id");
+                    LiveChild(s);
+                },
+                [toPrimaryKey],
+                refused: "ORA-02273",
+                alsoMissing: ["fk_dk_live FOREIGN KEY *"]
             ),
             DisabledRow(
                 "fk-blocks-unique-drop",
@@ -65,8 +84,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 s => ParentAndChild(s),
                 [toUnique],
-                ["DropUniqueConstraint dk_p*"],
-                ["uq_dk_p (dk_c.fk_dk)"]
+                refused: "ORA-02273"
             ),
             DisabledRow(
                 "fk-blocks-unique-rebuild",
@@ -83,8 +101,7 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_p", "uq_dk_p", "v", "w");
                 },
                 [toUnique],
-                ["*UniqueConstraint dk_p*"],
-                ["uq_dk_p (dk_c.fk_dk)"]
+                refused: "ORA-02273"
             ),
             DisabledRow(
                 "fk-blocks-unique-replaced-by-pk",
@@ -101,8 +118,8 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_p", "uq_dk_p", "v");
                 },
                 [toUnique],
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY (dk_c.fk_dk)"]
+                refused: "ORA-02273",
+                warnings: ["UniqueConstraintReplacedByPrimaryKey(dk_p): uq_dk_p (v)"]
             ),
             DisabledRow(
                 "fk-blocks-member-column-drop",
@@ -115,8 +132,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 s => ParentWithoutColumn(s, "v"),
                 [toUnique],
-                ["DropColumn dk_p.v*", "DropUniqueConstraint dk_p*"],
-                ["v (dk_c.fk_dk)", "uq_dk_p (dk_c.fk_dk)"]
+                refused: "ORA-02273"
             ),
             DisabledRow(
                 "fk-blocks-composite-member-column-drop",
@@ -129,8 +145,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 s => ParentWithoutColumn(s, "w"),
                 [HiddenConstraint.ForeignKey("dk_c", "fk_dk", ["id", "v"], "dk_p", ["v", "w"])],
-                ["DropColumn dk_p.w*", "DropUniqueConstraint dk_p*"],
-                ["w (dk_c.fk_dk)", "uq_dk_p (dk_c.fk_dk)"]
+                refused: "ORA-02273"
             ),
             DisabledRow(
                 "fk-blocks-table-drop",
@@ -139,12 +154,11 @@ internal static partial class SyncPlanExpectationRows
                 s => ParentAndChild(s),
                 s => DisabledRowTable(s, "dk_c", "id"),
                 [toPrimaryKey],
-                ["DropTable dk_p*"],
-                ["TABLE (dk_c.fk_dk)"]
+                refused: "ORA-02449"
             ),
-            // 親の表を先に消すと断られる（ORA-02449）。消す順は無効化された外部キーを知らないので、親の表の削除だけを外す
+            // 子の表が先に消えるので、親の表の削除も通る（消す順は表の名前の順で、無効化された外部キーは知らない）
             DisabledRow(
-                "fk-of-table-dropped-together-blocks-parent-drop",
+                "fk-of-table-dropped-together-keeps-drop",
                 "無効化された外部キーの両端の表を一緒に消す",
                 item,
                 s =>
@@ -153,9 +167,7 @@ internal static partial class SyncPlanExpectationRows
                     DisabledRowTable(s, "dk_k", "id");
                 },
                 s => DisabledRowTable(s, "dk_k", "id"),
-                [toPrimaryKey],
-                ["DropTable dk_p*"],
-                ["TABLE (dk_c.fk_dk)"]
+                [toPrimaryKey]
             ),
             DisabledRow(
                 "fk-on-itself-blocks-pk-change",
@@ -164,8 +176,7 @@ internal static partial class SyncPlanExpectationRows
                 s => DisabledRowTable(s, "dk_p", "id"),
                 s => DisabledRowTable(s, "dk_p", "id", "w"),
                 [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"])],
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY (dk_p.fk_dk)"]
+                refused: "ORA-02273"
             ),
             DisabledRow(
                 "fk-on-itself-keeps-table-drop",
@@ -173,9 +184,7 @@ internal static partial class SyncPlanExpectationRows
                 item,
                 s => ParentAndChild(s),
                 s => DisabledRowTable(s, "dk_c", "id"),
-                [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"])],
-                [],
-                []
+                [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"])]
             ),
             // 同じ定義の外部キーは 2 本持てない（無効化された外部キーも数える）
             DisabledRow(
@@ -189,8 +198,9 @@ internal static partial class SyncPlanExpectationRows
                     s.Fk("dk_p", "dk_p", "fk_new", ("id", "v"));
                 },
                 [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"])],
-                ["AddForeignKey dk_p*"],
-                ["fk_new (dk_p.fk_dk)"]
+                refused: "ORA-02275",
+                applied: [PairTypeChanged],
+                reattached: true
             ),
             DisabledRow(
                 "fk-on-other-column-keeps-fk",
@@ -202,9 +212,7 @@ internal static partial class SyncPlanExpectationRows
                     DisabledRowTable(s, "dk_p", "id");
                     s.Fk("dk_p", "dk_p", "fk_new", ("id", "w"));
                 },
-                [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"])],
-                [],
-                []
+                [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v"], "dk_p", ["id"])]
             ),
             // 参照先のキーも無効化されていて図に入らない形
             DisabledRow(
@@ -218,8 +226,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 s => ParentAndChild(s, "v"),
                 [HiddenConstraint.PrimaryKey("dk_p", "pk_dk_off", "id"), toPrimaryKey],
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY (dk_c.fk_dk)"]
+                refused: "ORA-02273"
             ),
             DisabledRow(
                 "fk-on-disabled-unique-blocks-column-drop",
@@ -228,8 +235,8 @@ internal static partial class SyncPlanExpectationRows
                 s => ParentAndChild(s),
                 s => ParentWithoutColumn(s, "v"),
                 [HiddenConstraint.Unique("dk_p", "uq_dk_off", "v"), toUnique],
-                ["DropColumn dk_p.v*"],
-                ["v (dk_c.fk_dk)"]
+                refused: "ORA-12992",
+                applied: [PairTypeChanged]
             ),
             // 参照するキーと別のキーの変更は止めない
             DisabledRow(
@@ -246,9 +253,7 @@ internal static partial class SyncPlanExpectationRows
                     ParentAndChild(s, "id", "w");
                     s.Unique("dk_p", "uq_dk_p", "v");
                 },
-                [toUnique],
-                [],
-                []
+                [toUnique]
             ),
         ];
     }
@@ -269,8 +274,8 @@ internal static partial class SyncPlanExpectationRows
                 s => DisabledRowTable(s, "dk_p"),
                 s => DisabledRowTable(s, "dk_p", "v"),
                 [unique],
-                ["AlterPrimaryKey dk_p*"],
-                ["PRIMARY KEY (dk_p.uq_dk_off)"]
+                refused: "ORA-02261",
+                applied: [PairTypeChanged]
             ),
             DisabledRow(
                 "unique-blocks-unique",
@@ -283,8 +288,8 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_p", "uq_dk_new", "v");
                 },
                 [unique],
-                ["AddUniqueConstraint dk_p*"],
-                ["uq_dk_new (dk_p.uq_dk_off)"]
+                refused: "ORA-02261",
+                applied: [PairTypeChanged]
             ),
             DisabledRow(
                 "pk-blocks-unique",
@@ -297,8 +302,8 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_p", "uq_dk_new", "v");
                 },
                 [HiddenConstraint.PrimaryKey("dk_p", "pk_dk_off", "v")],
-                ["AddUniqueConstraint dk_p*"],
-                ["uq_dk_new (dk_p.pk_dk_off)"]
+                refused: "ORA-02261",
+                applied: [PairTypeChanged]
             ),
             // 主キーの変更が無効化された主キーを先に外すので、後ろの一意制約の追加は通る
             DisabledRow(
@@ -311,9 +316,7 @@ internal static partial class SyncPlanExpectationRows
                     DisabledRowTable(s, "dk_p", "id");
                     s.Unique("dk_p", "uq_dk_new", "v");
                 },
-                [HiddenConstraint.PrimaryKey("dk_p", "pk_dk_off", "v")],
-                [],
-                []
+                [HiddenConstraint.PrimaryKey("dk_p", "pk_dk_off", "v")]
             ),
             DisabledRow(
                 "unique-on-fewer-columns-keeps-unique",
@@ -325,9 +328,7 @@ internal static partial class SyncPlanExpectationRows
                     DisabledRowTable(s, "dk_p", "id");
                     s.Unique("dk_p", "uq_dk_new", "v", "w");
                 },
-                [unique],
-                [],
-                []
+                [unique]
             ),
             DisabledRow(
                 "unique-in-other-order-keeps-unique",
@@ -339,9 +340,7 @@ internal static partial class SyncPlanExpectationRows
                     DisabledRowTable(s, "dk_p", "id");
                     s.Unique("dk_p", "uq_dk_new", "w", "v");
                 },
-                [HiddenConstraint.Unique("dk_p", "uq_dk_off", "v", "w")],
-                [],
-                []
+                [HiddenConstraint.Unique("dk_p", "uq_dk_off", "v", "w")]
             ),
         ];
     }
@@ -366,8 +365,8 @@ internal static partial class SyncPlanExpectationRows
                 s => DisabledRowTable(s, "dk_p", "id"),
                 s => TableWithoutW(s, "id"),
                 [HiddenConstraint.Unique("dk_p", "uq_dk_off", "v", "w")],
-                ["DropColumn dk_p.w*"],
-                ["w (dk_p.uq_dk_off)"]
+                refused: "ORA-12991",
+                applied: [PairTypeChanged]
             ),
             DisabledRow(
                 "pk-blocks-member-column-drop",
@@ -376,8 +375,8 @@ internal static partial class SyncPlanExpectationRows
                 s => DisabledRowTable(s, "dk_p"),
                 s => TableWithoutW(s),
                 [HiddenConstraint.PrimaryKey("dk_p", "pk_dk_off", "v", "w")],
-                ["DropColumn dk_p.w*"],
-                ["w (dk_p.pk_dk_off)"]
+                refused: "ORA-12991",
+                applied: [PairTypeChanged]
             ),
             DisabledRow(
                 "fk-blocks-own-member-column-drop",
@@ -395,8 +394,8 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("dk_c", "uq_dk_c", "v", "w");
                 },
                 [HiddenConstraint.ForeignKey("dk_p", "fk_dk", ["v", "w"], "dk_c", ["v", "w"])],
-                ["DropColumn dk_p.w*"],
-                ["w (dk_p.fk_dk)"]
+                refused: "ORA-12991",
+                applied: [PairTypeChanged]
             ),
             DisabledRow(
                 "single-column-unique-keeps-column-drop",
@@ -404,9 +403,7 @@ internal static partial class SyncPlanExpectationRows
                 item,
                 s => DisabledRowTable(s, "dk_p", "id"),
                 s => TableWithoutW(s, "id"),
-                [HiddenConstraint.Unique("dk_p", "uq_dk_off", "w")],
-                [],
-                []
+                [HiddenConstraint.Unique("dk_p", "uq_dk_off", "w")]
             ),
         ];
     }
@@ -425,8 +422,11 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="live">DB の形（有効な制約だけ）</param>
     /// <param name="target">図の形</param>
     /// <param name="disabled">DB にある無効化された制約</param>
-    /// <param name="excluded">計画が外し、反映の後にも差分に残る項目（空なら全部が流れる）</param>
-    /// <param name="details">外した項目ごとの名指しの中身（外した項目の対象と、無効化された制約の表.名前）</param>
+    /// <param name="refused">DB が断るエラーの番号（省けば全部が流れる）</param>
+    /// <param name="applied">断られるまでに流れた変更が変える図の行（戻した後の比べから除く）</param>
+    /// <param name="reattached">外した外部キーを付け直した後で断られるか</param>
+    /// <param name="warnings">計画の知らせ（省けば無し）</param>
+    /// <param name="alsoMissing">止まったときに、zz_fk のほかに外れたまま残る制約</param>
     private static ScenarioRow<SyncPlanExpectationInput> DisabledRow(
         string shape,
         string description,
@@ -434,8 +434,11 @@ internal static partial class SyncPlanExpectationRows
         Action<S> live,
         Action<S> target,
         HiddenConstraint[] disabled,
-        string[] excluded,
-        string[] details
+        string? refused = null,
+        string[]? applied = null,
+        bool reattached = false,
+        string[]? warnings = null,
+        string[]? alsoMissing = null
     ) =>
         Row(
                 $"plan-disabled-constraint-{shape}-oracle",
@@ -445,27 +448,26 @@ internal static partial class SyncPlanExpectationRows
             .Live(s =>
             {
                 live(s);
+
+                if (refused is not null)
+                {
+                    DetachedPair(s, DialectNames.Oracle, changed: false);
+                }
+
                 s.HiddenConstraints.AddRange(disabled.Select(c => c with { IsDisabled = true }));
                 s.ExcludedConstraints.AddRange(disabled.Select(c => c.ToWarning()));
             })
-            .Target(target)
-            .Select(X.SelectSelectable)
-            .Expect(e =>
+            .Target(s =>
             {
-                if (excluded.Length == 0)
-                {
-                    e.Excluded.Empty().Warnings.Absent("BlockedByUnmodeledConstraint*");
-                    return;
-                }
+                target(s);
 
-                e.Excluded.Unordered(excluded)
-                    .Warnings.Count("BlockedByUnmodeledConstraint*", details.Length)
-                    .Warnings.Contains([
-                        .. details.Select(detail =>
-                            $"BlockedByUnmodeledConstraint(dk_p): {detail}"
-                        ),
-                    ]);
+                if (refused is not null)
+                {
+                    DetachedPair(s, DialectNames.Oracle, changed: true);
+                }
             })
+            .Select(X.SelectSelectable)
+            .Expect(e => e.Excluded.Empty().Refused.Empty().Warnings.Exact(warnings ?? []))
             .OnRealDatabase(r =>
             {
                 foreach (var constraint in disabled)
@@ -473,17 +475,26 @@ internal static partial class SyncPlanExpectationRows
                     r.Setup(constraint.ToSql() + ";");
                 }
 
+                if (refused is not null)
+                {
+                    r.RestoresAfterStop().ExpectsUnwarnedFailure(HiddenConstraintRefuses);
+                }
+
                 r.Expect(e =>
                 {
-                    e.Outcome.Exact("committed");
-
-                    if (excluded.Length == 0)
+                    if (refused is not null)
                     {
-                        e.AfterDiff.Empty();
+                        ExpectStoppedAndRestored(
+                            e,
+                            refused,
+                            applied ?? [],
+                            reattached,
+                            alsoMissing ?? []
+                        );
                     }
                     else
                     {
-                        e.AfterDiff.Unordered(excluded);
+                        e.Outcome.Exact("committed").AfterDiff.Empty();
                     }
                 });
             })
@@ -503,6 +514,13 @@ internal static partial class SyncPlanExpectationRows
     {
         DisabledRowTable(s, "dk_p", parentKey.Length == 0 ? ["id"] : parentKey);
         DisabledRowTable(s, "dk_c", "id");
+    }
+
+    /// <summary>有効な外部キー fk_dk_live で dk_p の id を参照する表 dk_k</summary>
+    private static void LiveChild(S s)
+    {
+        DisabledRowTable(s, "dk_k", "id");
+        s.Fk("dk_p", "dk_k", "fk_dk_live", ("id", "v"));
     }
 
     /// <summary>dk_p から列を 1 本除いた <see cref="ParentAndChild"/></summary>

@@ -161,7 +161,6 @@ public class OracleSchemaImporter : ISchemaImporter
             DatabaseObjects = databaseObjects,
             AutoIncrementColumns = [],
             ForeignKeyBindings = bindings,
-            UnmodeledConstraints = unmodeledConstraints,
         };
     }
 
@@ -675,7 +674,7 @@ ORDER BY 1, 2, 3, 8";
         }
     }
 
-    /// <summary>キー・列・表の文を断らせる、図に入らない制約を読み込む（同期の計画へだけ渡す）</summary>
+    /// <summary>図に入らない制約を読み込む（データベースにだけある物の一覧へ渡す）</summary>
     private static async Task<IReadOnlyList<UnmodeledConstraint>> LoadUnmodeledConstraintsAsync(
         OracleConnection conn,
         Dictionary<string, SchemaTableEntry> tables,

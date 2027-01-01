@@ -355,12 +355,23 @@ internal static partial class SyncPlanExpectationRows
 
             if (
                 !real.Expect.Expectations.Any(e =>
-                    e.Facet == ExpectationFacet.After && e.Match == ExpectationMatch.SameAs
+                    e.Facet is ExpectationFacet.After or ExpectationFacet.Restored
+                    && e.Match == ExpectationMatch.SameAs
                 )
             )
             {
-                yield return $"{id}: 計画が警告しない失敗の行に DB が変わらないこと（Unchanged）が無い";
+                yield return $"{id}: 計画が警告しない失敗の行に、DB が変わらないこと（Unchanged）も、戻すと前と同じになること（RestoredUnchanged）も無い";
             }
+        }
+
+        if (
+            !real.RestoresAfterStop
+            && real.Expect.Expectations.Any(e =>
+                e.Facet is ExpectationFacet.Missing or ExpectationFacet.Restored
+            )
+        )
+        {
+            yield return $"{id}: 止まった後の一覧か戻した後の期待があるのに、RestoresAfterStop が無い";
         }
 
         if (real.PreserveIdsReason is { } preserve && string.IsNullOrWhiteSpace(preserve))
@@ -415,6 +426,7 @@ internal static partial class SyncPlanExpectationRows
             .. RefusedSelectionRows(),
             .. DisabledConstraintRows(),
             .. OutsideForeignKeyRows(),
+            .. ForeignKeyCheckRows(),
             .. ColumnWithoutTypeRows(),
             .. FilledTimestampRows(),
             .. CopiedUnusableDateRows(),

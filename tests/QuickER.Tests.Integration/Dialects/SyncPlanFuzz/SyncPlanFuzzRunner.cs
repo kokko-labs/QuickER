@@ -1157,12 +1157,17 @@ internal static class SyncPlanFuzzRunner
                         && warning.Detail == "PRIMARY KEY"
                     || i.Kind == SchemaDiffKind.DropColumn
                         && warning.Kind == SchemaImportWarningKind.DisabledConstraintExcluded
-                        && before.UnmodeledConstraints.Any(c =>
-                            c.IsOn(warning.TableName)
-                            && SchemaNames.AreSame(c.Name, warning.Subject)
-                            && c.Columns is [var only]
-                            && SchemaNames.AreSame(only, i.ColumnName)
-                        )
+                        && before.DatabaseObjects is { } listed
+                        && listed
+                            .Where(t => SchemaNames.AreSame(t.Table.TableName, warning.TableName))
+                            .SelectMany(t => t.Objects)
+                            .Any(c =>
+                                c.Kind == DatabaseObjectKind.DisabledConstraint
+                                && c.Name is { } constraint
+                                && SchemaNames.AreSame(constraint, warning.Subject)
+                                && c.Columns is [var only]
+                                && SchemaNames.AreSame(only, i.ColumnName)
+                            )
                 )
                 : tableItems.Count > 0 || attributeDroppedTables.Contains(table);
 

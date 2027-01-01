@@ -779,12 +779,6 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteConfirmColumnWithoutType {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmColumnWithoutType", resourceCulture);

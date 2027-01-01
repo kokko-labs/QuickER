@@ -845,72 +845,12 @@ internal static class SyncPlanScenarios
                     },
                     item => item.Kind != SchemaDiffKind.DropUniqueConstraint
                 ),
-                // ---- 7b-SA6（Oracle）：無効な外部キーは図に入らず、参照するキーを外す文を ORA-02273 で断る。計画は主キーの変更を外して名指しし、
-                // 有効な外部キー fk_dc_on は残る ----
-                Row(
-                    DisabledForeignKeyBlocksKeyDrop,
-                    "7b-SA6",
-                    "無効な外部キーが参照する主キーの付け替えを外し、有効な外部キーを残す",
-                    DialectNames.Oracle,
-                    live =>
-                    {
-                        var p = live.Table("dp_codes");
-                        live.Int(p, "id", pk: true);
-                        live.Int(p, "code", value: r => Int(r * 10));
-                        var on = live.Table("dc_on");
-                        live.Int(on, "id", pk: true);
-                        live.Ref(on, p, "p_ref", "fk_dc_on");
-                        var off = live.Table("dc_off");
-                        live.Int(off, "id", pk: true);
-                        var reference = live.Int(off, "p_ref");
-                        live.DisabledForeignKey(off, reference, p, "fk_dc_off");
-                    },
-                    target =>
-                    {
-                        target.SetPrimaryKey("dp_codes", "id", "code");
-                        target.AddUnique("dp_codes", "uq_dp_codes_id", "id");
-                    }
-                ) with
-                {
-                    Tag = RowTag.Ledger("m7-sa6"),
-                },
-                // 参照するキーも無効なら図は主キーを持たない。主キーを付ける変更は無効な主キーを先に外すので、同じ ORA-02273 で断られる
-                // （計画はこの変更も外す）
-                Row(
-                    DisabledForeignKeyBlocksDisabledKeyDrop,
-                    "7b-SA6",
-                    "無効な外部キーが参照する無効な主キーのある表へ、主キーを付ける変更を外す",
-                    DialectNames.Oracle,
-                    live =>
-                    {
-                        var p = live.Table("dq_codes");
-                        var id = live.Int(p, "id");
-                        id.IsNullable = false;
-                        live.DisabledPrimaryKey(p, id, "PK_dq_codes");
-                        var off = live.Table("dq_off");
-                        live.Int(off, "id", pk: true);
-                        var reference = live.Int(off, "p_ref");
-                        live.DisabledForeignKey(off, reference, p, "fk_dq_off", id);
-                    },
-                    target => target.SetPrimaryKey("dq_codes", "id")
-                ) with
-                {
-                    Tag = RowTag.Ledger("m7-sa6"),
-                },
                 // ---- D4 の形の行（SyncPlanShapeRows）：主キーの変更 × 参照する外部キーの数 × 型の変更 × 明示の削除 × 一意制約の数 ----
                 .. SyncPlanShapeRows.Rows,
                 // ---- 来歴の行（SyncPlanHistoryRows・PostgreSQL）：DB の来歴 × 子の表名の長さ × 2 本目の外部キー ----
                 .. SyncPlanHistoryRows.Rows,
             ]
         );
-
-    /// <summary>無効な外部キーが、参照するキーの解除を止める行の Id</summary>
-    public const string DisabledForeignKeyBlocksKeyDrop =
-        "oracle-disabled-foreign-key-blocks-key-drop";
-
-    /// <summary>無効な外部キーが、参照する無効な主キーの解除を止める行の Id</summary>
-    public const string DisabledForeignKeyBlocksDisabledKeyDrop =
-        "oracle-disabled-foreign-key-blocks-disabled-key-drop";
 
     /// <summary>合格側の行の Id の頭（製品が意図して「警告して止まる」形）</summary>
     public const string PassPrefix = "pass-";
@@ -1254,49 +1194,6 @@ internal sealed class ScenarioLive(FuzzLiveSchema live, SyncPlanFuzzDialect dial
                 ColumnPairs = [new RelationshipColumnPair(key.Id, childColumn.Id)],
                 ConstraintName = constraintName,
             }
-        );
-    }
-
-    /// <summary>
-    /// 親の主キー（1 列）か、無効なキーの列 <paramref name="parentColumn"/> を参照する無効な外部キーを張る（Oracle の文。取込は図へ入れずに
-    /// 告げる）
-    /// </summary>
-    public void DisabledForeignKey(
-        Entity child,
-        Column childColumn,
-        Entity parent,
-        string constraintName,
-        Column? parentColumn = null
-    )
-    {
-        var key = parentColumn ?? parent.GetPrimaryKeyColumnsInOrder().Single();
-        live.RawStatements.Add(
-            $"ALTER TABLE \"{child.TableName}\" ADD CONSTRAINT \"{constraintName}\" FOREIGN KEY (\"{childColumn.Name}\") "
-                + $"REFERENCES \"{parent.TableName}\" (\"{key.Name}\") DISABLE"
-        );
-        live.ImportWarnings.Add(
-            new SchemaImportWarning(
-                SchemaImportWarningKind.DisabledConstraintExcluded,
-                child.TableName,
-                constraintName,
-                "FOREIGN KEY"
-            )
-        );
-    }
-
-    /// <summary>無効な主キー（1 列）を張る（Oracle の文。取込は図へ入れずに告げる）</summary>
-    public void DisabledPrimaryKey(Entity table, Column column, string constraintName)
-    {
-        live.RawStatements.Add(
-            $"ALTER TABLE \"{table.TableName}\" ADD CONSTRAINT \"{constraintName}\" PRIMARY KEY (\"{column.Name}\") DISABLE"
-        );
-        live.ImportWarnings.Add(
-            new SchemaImportWarning(
-                SchemaImportWarningKind.DisabledConstraintExcluded,
-                table.TableName,
-                constraintName,
-                "PRIMARY KEY"
-            )
         );
     }
 

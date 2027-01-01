@@ -17,7 +17,7 @@
 - 意味モデルが持たない物（パーティション・ドメイン型など）は、基底の形へ落として取り込み、取込警告で告げる。
 - パーティション親（`PartitionDefinitionLost`）は SQL Server・PostgreSQL・MySQL・Oracle が出す。判定はどれもカタログの事実で行い、オプション文字列の部分一致にしない（方言ごとの判定は各方言の CLAUDE.md「取込」）。
 - 無効化された制約は取り込まず、方言中立の `DisabledConstraintExcluded` で告げる（出すのは SQL Server と Oracle）。
-  - Oracle は、取り込まない代わりに制約の中身を計画の文脈へ持ち帰り（`SchemaImportResult.UnmodeledConstraints`）、計画がその制約に断られる変更を外す（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
+  - Oracle では、無効化された制約もキー・列・表の文を断らせる。計画は外さず、前もって知らせもしない（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
   - 既存クエリの意味は変えず、告知専用の軽いクエリを分ける（除外の実効フィルタは既存クエリ側に残し、名指しだけを別クエリで拾う）。
   - 無効化された制約・テンポラル表・SQLite の PRAGMA の固定は `{SqlServer,Oracle,Sqlite}ImportFidelityIntegrationTests`、パーティションと SQLite の主キーの補正の固定は `{MySql,Sqlite}ImportFidelityIntegrationTests`。
 - 型カタログが解析できない DB 型（`geometry`・`hierarchyid`・`sql_variant` など）は 5 方言とも `_ => Reference("string")` の安全側フォールバックへ落とし、`CSharpTypeInfo.IsFallbackType` を立てて生成時 Info 診断で名指しする。

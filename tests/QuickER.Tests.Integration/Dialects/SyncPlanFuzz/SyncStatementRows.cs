@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <summary>計画の文 1 つを直接流す行（テスト側の一覧の答えの全部の組に、1 つ以上在る）</summary>
 /// <remarks>
 /// <para>
-/// DB に触れない段は、行の文に一覧が宣言どおりの答えを返すことを確かめる。計画が作らない文（製品が計画から外す変更）の答えも、ここで見張る。
+/// DB に触れない段は、行の文に一覧が宣言どおりの答えを返すことを確かめる。計画が作らない文（製品が計画から外す変更と、総当たりの計画に出ない形）の答えも、ここで見張る。
 /// </para>
 /// <para>
 /// 実 DB の段は、行の文だけを流して、通ったか・どの番号で断られたかを <see cref="SyncPassingStatements.Measured"/> と照合する。
